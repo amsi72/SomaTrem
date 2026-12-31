@@ -28,7 +28,7 @@ fun DominoTileIcon(
     val colors = LocalScorecardColors.current
     val faceColor = colors.dominoFace
     val borderColor = colors.dominoBorder
-    val pipColor = colors.dominoPip
+    val pipColor = pipColorForCount(pipCount) ?: colors.dominoPip
 
     Canvas(
         modifier = modifier
@@ -132,3 +132,23 @@ private fun pipPositions(count: Int): List<Pair<Float, Float>> {
         else -> emptyList()
     }
 }
+
+/**
+ * Cores reais dos pontos (pips) do conjunto duplo-12 de Mexican Train.
+ */
+private fun pipColorForCount(count: Int): Color? = when (count) {
+    12 -> Color(0xFF757C85) // Cinza
+    11 -> Color(0xFF6B3FA0) // Roxo
+    10 -> Color(0xFFE8641B) // Laranja
+    9 -> Color(0xFF22262A)  // Preto
+    8 -> Color(0xFF20B083)  // Verde-água
+    7 -> Color(0xFFE0247E)  // Rosa / Magenta
+    6 -> Color(0xFFEAB308)  // Amarelo
+    5 -> Color(0xFF2557C7)  // Azul
+    4 -> Color(0xFF6B7280)  // Cinza
+    3 -> Color(0xFF6E242E)  // Vinho / Marrom
+    2 -> Color(0xFF1D633A)  // Verde escuro
+    1 -> Color(0xFF2563EB)  // Azul
+    else -> null
+}
+

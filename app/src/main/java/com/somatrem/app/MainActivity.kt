@@ -149,7 +149,10 @@ private fun SomaTremRoot(viewModel: MainViewModel) {
     }
 
     if (showManual) {
-        QuickManualBottomSheet(onDismiss = { showManual = false })
+        QuickManualBottomSheet(
+            language = uiState.language,
+            onDismiss = { showManual = false }
+        )
         return
     }
 

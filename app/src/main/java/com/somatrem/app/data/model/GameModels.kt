@@ -56,6 +56,19 @@ object ScoreCalculator {
         val parsed = cleaned.toIntOrNull() ?: return null
         return parsed.coerceIn(GameConstants.MIN_SCORE, GameConstants.MAX_SCORE)
     }
+
+    private val defaultPlayerRegex = Regex("^(jogador|player|jugador)\\s+(\\d+)$", RegexOption.IGNORE_CASE)
+
+    fun localizedPlayerName(rawName: String, language: AppLanguage): String {
+        val match = defaultPlayerRegex.matchEntire(rawName.trim()) ?: return rawName
+        val number = match.groupValues[2]
+        val prefix = when (language) {
+            AppLanguage.PT -> "Jogador"
+            AppLanguage.EN -> "Player"
+            AppLanguage.ES -> "Jugador"
+        }
+        return "$prefix $number"
+    }
 }
 
 data class PlayerUiModel(

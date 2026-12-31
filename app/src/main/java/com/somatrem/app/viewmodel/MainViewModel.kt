@@ -132,7 +132,7 @@ class MainViewModel(
                 val map = scoresByPlayer[entity.id].orEmpty()
                 PlayerUiModel(
                     id = entity.id,
-                    name = entity.name,
+                    name = ScoreCalculator.localizedPlayerName(entity.name, language),
                     trainColorArgb = entity.trainColorArgb,
                     position = entity.position,
                     scores = map,
