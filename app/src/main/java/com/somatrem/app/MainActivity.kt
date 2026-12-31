@@ -12,8 +12,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Refresh
@@ -29,6 +33,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -38,8 +43,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.somatrem.app.ui.components.AboutDialog
+import com.somatrem.app.data.model.AppThemeMode
+import com.somatrem.app.data.model.LocalAppStrings
+import com.somatrem.app.data.model.stringsFor
 import com.somatrem.app.ui.components.HistoryBottomSheet
+import com.somatrem.app.ui.components.LanguagePickerDialog
 import com.somatrem.app.ui.components.NewGameDialog
 import com.somatrem.app.ui.components.PlayerEditBottomSheet
 import com.somatrem.app.ui.components.PodiumBottomSheet
@@ -47,7 +55,9 @@ import com.somatrem.app.ui.components.QuickManualBottomSheet
 import com.somatrem.app.ui.components.ScoreInputBottomSheet
 import com.somatrem.app.ui.components.ScorecardTable
 import com.somatrem.app.ui.components.ThemePickerDialog
+import com.somatrem.app.ui.screens.AboutScreen
 import com.somatrem.app.ui.screens.CameraScannerScreen
+import com.somatrem.app.ui.screens.SupportScreen
 import com.somatrem.app.ui.theme.SomaTremTheme
 import com.somatrem.app.viewmodel.MainViewModel
 import com.somatrem.app.viewmodel.MainViewModelFactory
@@ -68,8 +78,10 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-            SomaTremTheme(themeMode = uiState.themeMode) {
-                SomaTremRoot(viewModel = viewModel)
+            CompositionLocalProvider(LocalAppStrings provides stringsFor(uiState.language)) {
+                SomaTremTheme(themeMode = uiState.themeMode) {
+                    SomaTremRoot(viewModel = viewModel)
+                }
             }
         }
     }
@@ -78,6 +90,7 @@ class MainActivity : ComponentActivity() {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SomaTremRoot(viewModel: MainViewModel) {
+    val s = LocalAppStrings.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val history by viewModel.history.collectAsStateWithLifecycle()
     val cameraTarget by viewModel.cameraTarget.collectAsStateWithLifecycle()
@@ -94,7 +107,9 @@ private fun SomaTremRoot(viewModel: MainViewModel) {
     var showNewGameDialog by rememberSaveable { mutableStateOf(false) }
     var showHistorySheet by rememberSaveable { mutableStateOf(false) }
     var showThemeDialog by rememberSaveable { mutableStateOf(false) }
-    var showAboutDialog by rememberSaveable { mutableStateOf(false) }
+    var showLanguageDialog by rememberSaveable { mutableStateOf(false) }
+    var showAboutScreen by rememberSaveable { mutableStateOf(false) }
+    var showSupportScreen by rememberSaveable { mutableStateOf(false) }
     var showOverflowMenu by rememberSaveable { mutableStateOf(false) }
 
     val activeCameraTarget = cameraTarget
@@ -112,6 +127,33 @@ private fun SomaTremRoot(viewModel: MainViewModel) {
         return
     }
 
+    if (showSupportScreen) {
+        SupportScreen(onClose = { showSupportScreen = false })
+        return
+    }
+
+    if (showAboutScreen) {
+        AboutScreen(
+            currentLanguage = uiState.language,
+            onOpenSupport = { showSupportScreen = true },
+            onOpenLanguagePicker = { showLanguageDialog = true },
+            onClose = { showAboutScreen = false }
+        )
+        if (showLanguageDialog) {
+            LanguagePickerDialog(
+                currentLanguage = uiState.language,
+                onSelect = { lang ->
+                    viewModel.setLanguage(lang)
+                    showLanguageDialog = false
+                },
+                onDismiss = { showLanguageDialog = false }
+            )
+        }
+        return
+    }
+
+    val isDarkActive = uiState.themeMode != AppThemeMode.CLASSIC_LIGHT
+
     Scaffold(
         modifier = Modifier
             .fillMaxSize()
@@ -126,31 +168,38 @@ private fun SomaTremRoot(viewModel: MainViewModel) {
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = stringResource(R.string.app_subtitle),
+                            text = s.appSubtitle,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 },
                 actions = {
-                    // Botão de Manual sempre visível em celulares e tablets
+                    // Chaveador rápido de Modo Escuro / Claro
+                    IconButton(onClick = viewModel::toggleDarkMode) {
+                        Icon(
+                            imageVector = if (isDarkActive) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                            contentDescription = if (isDarkActive) s.lightModeToggle else s.darkModeToggle
+                        )
+                    }
+                    // Botão de Manual sempre visível
                     IconButton(onClick = { showManual = true }) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.MenuBook,
-                            contentDescription = stringResource(R.string.manual_action)
+                            contentDescription = s.manual
                         )
                     }
                     IconButton(onClick = { showNewGameDialog = true }) {
                         Icon(
                             imageVector = Icons.Rounded.Refresh,
-                            contentDescription = stringResource(R.string.new_game_action)
+                            contentDescription = s.newGame
                         )
                     }
                     Box {
                         IconButton(onClick = { showOverflowMenu = true }) {
                             Icon(
                                 imageVector = Icons.Rounded.MoreVert,
-                                contentDescription = "Mais opções"
+                                contentDescription = s.moreOptions
                             )
                         }
                         DropdownMenu(
@@ -158,7 +207,7 @@ private fun SomaTremRoot(viewModel: MainViewModel) {
                             onDismissRequest = { showOverflowMenu = false }
                         ) {
                             DropdownMenuItem(
-                                text = { Text(stringResource(R.string.history_action)) },
+                                text = { Text(s.history) },
                                 leadingIcon = { Icon(Icons.Rounded.History, contentDescription = null) },
                                 onClick = {
                                     showOverflowMenu = false
@@ -166,7 +215,7 @@ private fun SomaTremRoot(viewModel: MainViewModel) {
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text(stringResource(R.string.theme_action)) },
+                                text = { Text(s.theme) },
                                 leadingIcon = { Icon(Icons.Rounded.Palette, contentDescription = null) },
                                 onClick = {
                                     showOverflowMenu = false
@@ -174,11 +223,27 @@ private fun SomaTremRoot(viewModel: MainViewModel) {
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text(stringResource(R.string.about_action)) },
+                                text = { Text(s.language) },
+                                leadingIcon = { Icon(Icons.Rounded.Language, contentDescription = null) },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    showLanguageDialog = true
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(s.support) },
+                                leadingIcon = { Icon(Icons.Rounded.FavoriteBorder, contentDescription = null) },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    showSupportScreen = true
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(s.about) },
                                 leadingIcon = { Icon(Icons.Rounded.Info, contentDescription = null) },
                                 onClick = {
                                     showOverflowMenu = false
-                                    showAboutDialog = true
+                                    showAboutScreen = true
                                 }
                             )
                         }
@@ -298,8 +363,15 @@ private fun SomaTremRoot(viewModel: MainViewModel) {
         )
     }
 
-    if (showAboutDialog) {
-        AboutDialog(onDismiss = { showAboutDialog = false })
+    if (showLanguageDialog) {
+        LanguagePickerDialog(
+            currentLanguage = uiState.language,
+            onSelect = { lang ->
+                viewModel.setLanguage(lang)
+                showLanguageDialog = false
+            },
+            onDismiss = { showLanguageDialog = false }
+        )
     }
 
     if (uiState.isFinished &&

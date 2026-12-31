@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.somatrem.app.data.local.GameEntity
 import com.somatrem.app.data.local.PlayerEntity
 import com.somatrem.app.data.local.ScoreEntity
+import com.somatrem.app.data.model.AppLanguage
 import com.somatrem.app.data.model.AppThemeMode
 import com.somatrem.app.data.model.GameConstants
 import com.somatrem.app.data.model.GameHistoryItem
@@ -34,6 +35,7 @@ data class MainUiState(
     val isFinished: Boolean = false,
     val players: List<PlayerUiModel> = emptyList(),
     val themeMode: AppThemeMode = AppThemeMode.CLASSIC_LIGHT,
+    val language: AppLanguage = AppLanguage.PT,
     val canAddPlayer: Boolean = false,
     val canRemovePlayer: Boolean = false
 )
@@ -84,10 +86,11 @@ class MainViewModel(
 
     val uiState: StateFlow<MainUiState> = combine(
         activeGameFlow,
-        themePreferences.themeMode
-    ) { (game, playerEntities, scoreEntities), themeMode ->
+        themePreferences.themeMode,
+        themePreferences.language
+    ) { (game, playerEntities, scoreEntities), themeMode, language ->
         if (game == null) {
-            MainUiState(isLoading = true, themeMode = themeMode)
+            MainUiState(isLoading = true, themeMode = themeMode, language = language)
         } else {
             playersRaw.clear()
             playerEntities.forEach { playersRaw[it.id] = it }
@@ -122,6 +125,7 @@ class MainViewModel(
                 isFinished = game.isFinished,
                 players = playerUiModels,
                 themeMode = themeMode,
+                language = language,
                 canAddPlayer = playerEntities.size < GameConstants.MAX_PLAYERS,
                 canRemovePlayer = playerEntities.size > GameConstants.MIN_PLAYERS
             )
@@ -148,6 +152,21 @@ class MainViewModel(
     fun setThemeMode(mode: AppThemeMode) {
         viewModelScope.launch {
             themePreferences.setThemeMode(mode)
+        }
+    }
+
+    fun toggleDarkMode() {
+        val next = if (uiState.value.themeMode == AppThemeMode.CLASSIC_LIGHT) {
+            AppThemeMode.DARK
+        } else {
+            AppThemeMode.CLASSIC_LIGHT
+        }
+        setThemeMode(next)
+    }
+
+    fun setLanguage(language: AppLanguage) {
+        viewModelScope.launch {
+            themePreferences.setLanguage(language)
         }
     }
 

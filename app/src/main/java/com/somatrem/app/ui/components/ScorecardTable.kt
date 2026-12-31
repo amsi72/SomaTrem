@@ -21,7 +21,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -40,6 +39,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.somatrem.app.data.model.GameConstants
+import com.somatrem.app.data.model.LocalAppStrings
 import com.somatrem.app.data.model.PlayerUiModel
 import com.somatrem.app.ui.theme.LocalScorecardColors
 
@@ -55,32 +55,38 @@ fun ScorecardTable(
     modifier: Modifier = Modifier
 ) {
     val sc = LocalScorecardColors.current
-    val verticalScroll = rememberScrollState()
+    val s = LocalAppStrings.current
     val horizontalScroll = rememberScrollState()
+    val verticalScroll = rememberScrollState()
 
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .background(sc.paperBackground)
     ) {
-        val labelColWidth = if (maxWidth < 380.dp) 82.dp else 94.dp
-        val addColWidth = if (canAddPlayer) 48.dp else 0.dp
-        val minPlayerColWidth = 86.dp
+        val labelColWidth = if (maxWidth < 380.dp) 80.dp else 94.dp
+        val addColWidth = if (canAddPlayer) 42.dp else 0.dp
+        val minPlayerColWidth = 78.dp
         val availableForPlayers = (maxWidth - labelColWidth - addColWidth).coerceAtLeast(0.dp)
         val playerCount = players.size.coerceAtLeast(1)
         val proportionalWidth = availableForPlayers / playerCount
         val playerColWidth = if (proportionalWidth > minPlayerColWidth) proportionalWidth else minPlayerColWidth
 
-        val headerHeight = 92.dp
-        val roundRowHeight = 48.dp
-        val subTotalHeight = 44.dp
-        val gameTotalHeight = 52.dp
+        // Em modo retrato (altura >= 460dp), todas as linhas cabem juntas na mesma tela sem rolagem vertical.
+        val fitsVertically = maxHeight >= 460.dp
+        val totalUnits = 1.55f + (13f * 1.0f) + 0.95f + 1.15f // 16.65f
+        val unitHeight = if (fitsVertically) {
+            (maxHeight / totalUnits)
+        } else {
+            34.dp
+        }
 
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(verticalScroll)
-        ) {
+        val headerHeight = (unitHeight * 1.55f).coerceAtLeast(52.dp)
+        val roundRowHeight = unitHeight.coerceAtLeast(28.dp)
+        val subTotalHeight = (unitHeight * 0.95f).coerceAtLeast(30.dp)
+        val gameTotalHeight = (unitHeight * 1.15f).coerceAtLeast(36.dp)
+
+        val tableContent: @Composable () -> Unit = {
             Row(modifier = Modifier.fillMaxWidth()) {
                 // Primeira coluna fixa à esquerda (rótulos + pedras duplas)
                 Column(
@@ -95,30 +101,24 @@ fun ScorecardTable(
                             .height(headerHeight)
                             .background(sc.headerBackground)
                             .drawCellBorder(sc.gridBorder, bottom = sc.totalBorder, bottomWidth = 1.5f)
-                            .padding(horizontal = 6.dp, vertical = 6.dp),
+                            .padding(horizontal = 4.dp, vertical = 2.dp),
                         contentAlignment = Alignment.CenterStart
                     ) {
-                        Column {
+                        Column(verticalArrangement = Arrangement.Center) {
                             Text(
-                                text = "Player",
+                                text = s.playersHeader,
                                 style = MaterialTheme.typography.labelLarge.copy(
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 13.sp
+                                    fontSize = if (headerHeight < 62.dp) 11.sp else 12.sp,
+                                    lineHeight = 13.sp
                                 ),
-                                color = sc.primaryText
+                                color = sc.primaryText,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "Names:",
-                                style = MaterialTheme.typography.labelLarge.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 13.sp
-                                ),
-                                color = sc.primaryText
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = "${players.size} jog.",
-                                style = MaterialTheme.typography.labelSmall,
+                                text = "${players.size} ${s.playersShortCount}",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                                 color = sc.secondaryText
                             )
                         }
@@ -135,23 +135,31 @@ fun ScorecardTable(
                         )
                     }
 
-                    // Sub Total
+                    // Subtotal
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(subTotalHeight)
                             .background(sc.subTotalBackground)
-                            .drawCellBorder(sc.gridBorder, top = sc.totalBorder, topWidth = 1.2f, bottom = sc.totalBorder, bottomWidth = 1.2f)
-                            .padding(horizontal = 6.dp),
+                            .drawCellBorder(
+                                sc.gridBorder,
+                                top = sc.totalBorder,
+                                topWidth = 1.2f,
+                                bottom = sc.totalBorder,
+                                bottomWidth = 1.2f
+                            )
+                            .padding(horizontal = 5.dp),
                         contentAlignment = Alignment.CenterStart
                     ) {
                         Text(
-                            text = "Sub Total",
+                            text = s.subTotal,
                             style = MaterialTheme.typography.labelLarge.copy(
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 13.sp
+                                fontSize = if (subTotalHeight < 34.dp) 11.sp else 12.sp
                             ),
-                            color = sc.primaryText
+                            color = sc.primaryText,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
 
@@ -166,23 +174,32 @@ fun ScorecardTable(
                         )
                     }
 
-                    // Game Total
+                    // Total Geral
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(gameTotalHeight)
                             .background(sc.gameTotalBackground)
-                            .drawCellBorder(sc.gridBorder, top = sc.totalBorder, topWidth = 2.0f, bottom = sc.totalBorder, bottomWidth = 2.0f)
-                            .padding(horizontal = 6.dp),
+                            .drawCellBorder(
+                                sc.gridBorder,
+                                top = sc.totalBorder,
+                                topWidth = 2.0f,
+                                bottom = sc.totalBorder,
+                                bottomWidth = 2.0f
+                            )
+                            .padding(horizontal = 5.dp),
                         contentAlignment = Alignment.CenterStart
                     ) {
                         Text(
-                            text = "Game Total",
+                            text = s.gameTotal,
                             style = MaterialTheme.typography.labelLarge.copy(
                                 fontWeight = FontWeight.ExtraBold,
-                                fontSize = 13.sp
+                                fontSize = if (gameTotalHeight < 42.dp) 11.sp else 12.sp,
+                                lineHeight = 13.sp
                             ),
-                            color = sc.primaryText
+                            color = sc.primaryText,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -217,7 +234,21 @@ fun ScorecardTable(
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(16.dp))
+        }
+
+        if (fitsVertically) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                tableContent()
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(verticalScroll)
+            ) {
+                tableContent()
+                Spacer(modifier = Modifier.height(8.dp))
+            }
         }
     }
 }
@@ -231,7 +262,10 @@ private fun RoundLabelCell(
     onClick: () -> Unit
 ) {
     val sc = LocalScorecardColors.current
+    val s = LocalAppStrings.current
     val bg = if (isActive) sc.activeRoundBackground else sc.headerBackground
+    val tileHeight = (height - 10.dp).coerceIn(18.dp, 24.dp)
+    val tileWidth = (tileHeight * 2.0f).coerceAtMost(width - 28.dp)
 
     Row(
         modifier = Modifier
@@ -240,9 +274,9 @@ private fun RoundLabelCell(
             .background(bg)
             .drawCellBorder(sc.gridBorder)
             .clickable(onClick = onClick)
-            .padding(horizontal = 4.dp)
+            .padding(horizontal = 3.dp)
             .semantics {
-                contentDescription = "Rodada Duplo $round" + if (isActive) ", rodada atual" else ""
+                contentDescription = "${s.roundPrefix} $round"
             },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
@@ -251,16 +285,16 @@ private fun RoundLabelCell(
             text = round.toString(),
             style = MaterialTheme.typography.labelLarge.copy(
                 fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.Bold,
-                fontSize = 14.sp
+                fontSize = if (height < 34.dp) 12.sp else 13.sp
             ),
             color = if (isActive) sc.leaderAccent else sc.primaryText,
-            modifier = Modifier.width(22.dp),
+            modifier = Modifier.width(20.dp),
             textAlign = TextAlign.Center
         )
         DominoTileIcon(
             pipCount = round,
-            width = if (width < 88.dp) 44.dp else 52.dp,
-            height = 24.dp
+            width = tileWidth,
+            height = tileHeight
         )
     }
 }
@@ -278,62 +312,49 @@ private fun PlayerColumn(
     onScoreClick: (Int) -> Unit
 ) {
     val sc = LocalScorecardColors.current
+    val s = LocalAppStrings.current
     val trainColor = Color(player.trainColorArgb)
 
     Column(modifier = Modifier.width(width)) {
-        // Cabeçalho com faixa da cor do trem + ícone + nome completo sem corte severo
+        // Cabeçalho com faixa da cor do trem + ícone do trem (SEM taça durante a partida) + nome
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(headerHeight)
-                .background(if (player.isLeader) sc.leaderCellBackground else sc.headerBackground)
+                .background(sc.headerBackground)
                 .drawCellBorder(sc.gridBorder, bottom = sc.totalBorder, bottomWidth = 1.5f)
                 .clickable(onClick = onHeaderClick)
-                .semantics { contentDescription = "Editar jogador ${player.name}" },
+                .semantics { contentDescription = "${s.editPlayer}: ${player.name}" },
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(6.dp)
+                    .height(5.dp)
                     .background(trainColor)
             )
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 4.dp, vertical = 4.dp),
+                    .padding(horizontal = 3.dp, vertical = 2.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.SpaceBetween
+                verticalArrangement = Arrangement.SpaceEvenly
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
-                ) {
-                    TrainIconBadge(
-                        colorArgb = player.trainColorArgb,
-                        width = 30.dp,
-                        height = 19.dp
-                    )
-                    if (player.isLeader) {
-                        Spacer(modifier = Modifier.width(2.dp))
-                        Icon(
-                            imageVector = Icons.Rounded.EmojiEvents,
-                            contentDescription = "Líder",
-                            tint = sc.leaderAccent,
-                            modifier = Modifier.size(14.dp)
-                        )
-                    }
-                }
+                TrainIconBadge(
+                    colorArgb = player.trainColorArgb,
+                    width = 28.dp,
+                    height = (headerHeight * 0.28f).coerceIn(14.dp, 20.dp)
+                )
                 Text(
                     text = player.name,
                     style = MaterialTheme.typography.labelLarge.copy(
                         fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp,
-                        lineHeight = 14.sp
+                        fontSize = if (headerHeight < 64.dp) 10.sp else 11.sp,
+                        lineHeight = 12.sp
                     ),
                     color = sc.primaryText,
                     textAlign = TextAlign.Center,
-                    maxLines = 3,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -347,25 +368,31 @@ private fun PlayerColumn(
                 isActive = round == activeRound,
                 width = width,
                 height = roundRowHeight,
-                contentDesc = "${player.name}, Duplo $round, ${player.scores[round] ?: "vazio"}",
+                contentDesc = "${player.name}, ${s.roundPrefix} $round, ${player.scores[round] ?: ""}",
                 onClick = { onScoreClick(round) }
             )
         }
 
-        // Sub Total
+        // Subtotal
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(subTotalHeight)
                 .background(sc.subTotalBackground)
-                .drawCellBorder(sc.gridBorder, top = sc.totalBorder, topWidth = 1.2f, bottom = sc.totalBorder, bottomWidth = 1.2f),
+                .drawCellBorder(
+                    sc.gridBorder,
+                    top = sc.totalBorder,
+                    topWidth = 1.2f,
+                    bottom = sc.totalBorder,
+                    bottomWidth = 1.2f
+                ),
             contentAlignment = Alignment.Center
         ) {
             Text(
                 text = player.subTotal.toString(),
                 style = MaterialTheme.typography.labelLarge.copy(
                     fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp
+                    fontSize = if (subTotalHeight < 34.dp) 13.sp else 14.sp
                 ),
                 color = sc.primaryText
             )
@@ -378,25 +405,31 @@ private fun PlayerColumn(
                 isActive = round == activeRound,
                 width = width,
                 height = roundRowHeight,
-                contentDesc = "${player.name}, Duplo $round, ${player.scores[round] ?: "vazio"}",
+                contentDesc = "${player.name}, ${s.roundPrefix} $round, ${player.scores[round] ?: ""}",
                 onClick = { onScoreClick(round) }
             )
         }
 
-        // Game Total
+        // Total Geral
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(gameTotalHeight)
                 .background(if (player.isLeader) sc.leaderCellBackground else sc.gameTotalBackground)
-                .drawCellBorder(sc.gridBorder, top = sc.totalBorder, topWidth = 2.0f, bottom = sc.totalBorder, bottomWidth = 2.0f),
+                .drawCellBorder(
+                    sc.gridBorder,
+                    top = sc.totalBorder,
+                    topWidth = 2.0f,
+                    bottom = sc.totalBorder,
+                    bottomWidth = 2.0f
+                ),
             contentAlignment = Alignment.Center
         ) {
             Text(
                 text = player.gameTotal.toString(),
                 style = MaterialTheme.typography.titleMedium.copy(
                     fontWeight = FontWeight.ExtraBold,
-                    fontSize = 17.sp
+                    fontSize = if (gameTotalHeight < 42.dp) 14.sp else 16.sp
                 ),
                 color = if (player.isLeader) sc.leaderAccent else sc.primaryText
             )
@@ -430,14 +463,14 @@ private fun ScoreCell(
             if (score == 0) {
                 Box(
                     modifier = Modifier
-                        .background(sc.leaderAccent.copy(alpha = 0.14f), RoundedCornerShape(6.dp))
-                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                        .background(sc.leaderAccent.copy(alpha = 0.14f), RoundedCornerShape(5.dp))
+                        .padding(horizontal = 6.dp, vertical = 1.dp)
                 ) {
                     Text(
                         text = "0",
                         style = MaterialTheme.typography.bodyMedium.copy(
                             fontWeight = FontWeight.ExtraBold,
-                            fontSize = 15.sp
+                            fontSize = if (height < 34.dp) 12.sp else 14.sp
                         ),
                         color = sc.leaderAccent
                     )
@@ -447,7 +480,7 @@ private fun ScoreCell(
                     text = score.toString(),
                     style = MaterialTheme.typography.bodyMedium.copy(
                         fontWeight = FontWeight.SemiBold,
-                        fontSize = 16.sp
+                        fontSize = if (height < 34.dp) 13.sp else 15.sp
                     ),
                     color = sc.primaryText
                 )
@@ -464,6 +497,7 @@ private fun AddPlayerColumn(
     onClick: () -> Unit
 ) {
     val sc = LocalScorecardColors.current
+    val s = LocalAppStrings.current
     Column(modifier = Modifier.width(width)) {
         Box(
             modifier = Modifier
@@ -472,14 +506,14 @@ private fun AddPlayerColumn(
                 .background(sc.headerBackground.copy(alpha = 0.7f))
                 .drawCellBorder(sc.gridBorder, bottom = sc.totalBorder, bottomWidth = 1.5f)
                 .clickable(onClick = onClick)
-                .semantics { contentDescription = "Adicionar jogador" },
+                .semantics { contentDescription = s.addPlayer },
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = Icons.Rounded.Add,
-                contentDescription = "Adicionar jogador",
+                contentDescription = s.addPlayer,
                 tint = sc.leaderAccent,
-                modifier = Modifier.size(26.dp)
+                modifier = Modifier.size(22.dp)
             )
         }
         Box(

@@ -7,7 +7,8 @@ data class DominoScanResult(
     val totalPoints: Int,
     val confidence: Float,
     val message: String,
-    val isLowConfidence: Boolean = confidence < 0.55f
+    val isLowConfidence: Boolean = confidence < 0.55f,
+    val annotatedBitmap: Bitmap? = null
 )
 
 /**

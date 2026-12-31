@@ -46,6 +46,7 @@ import androidx.compose.material.icons.rounded.FlashOff
 import androidx.compose.material.icons.rounded.FlashOn
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -56,10 +57,12 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -83,9 +86,11 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.somatrem.app.data.model.GameConstants
+import com.somatrem.app.data.model.LocalAppStrings
 import com.somatrem.app.data.model.ScoreCalculator
 import com.somatrem.app.scanner.DominoScanResult
 import com.somatrem.app.viewmodel.CameraTarget
+import java.util.Locale
 import java.util.concurrent.Executors
 
 @Composable
@@ -158,6 +163,7 @@ private fun CameraPreviewContent(
     onPhotoCaptured: (Bitmap) -> Unit,
     onClose: () -> Unit
 ) {
+    val s = LocalAppStrings.current
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val cameraExecutor = remember { Executors.newSingleThreadExecutor() }
@@ -165,11 +171,13 @@ private fun CameraPreviewContent(
     var camera by remember { mutableStateOf<Camera?>(null) }
     var torchEnabled by rememberSaveable { mutableStateOf(false) }
     var hasFlash by remember { mutableStateOf(false) }
+    var minZoomRatio by remember { mutableFloatStateOf(1.0f) }
+    var currentZoomRatio by remember { mutableFloatStateOf(1.0f) }
     var captureError by remember { mutableStateOf<String?>(null) }
 
     val imageCapture = remember {
         ImageCapture.Builder()
-            .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+            .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
             .build()
     }
 
@@ -188,7 +196,8 @@ private fun CameraPreviewContent(
             modifier = Modifier.fillMaxSize(),
             factory = { ctx ->
                 val previewView = PreviewView(ctx).apply {
-                    scaleType = PreviewView.ScaleType.FILL_CENTER
+                    // FIT_CENTER exibe todo o campo da câmera sem recortar peças nas bordas
+                    scaleType = PreviewView.ScaleType.FIT_CENTER
                 }
                 val cameraProviderFuture = ProcessCameraProvider.getInstance(ctx)
                 cameraProviderFuture.addListener({
@@ -206,7 +215,16 @@ private fun CameraPreviewContent(
                         )
                         camera = bound
                         hasFlash = bound.cameraInfo.hasFlashUnit()
-                    } catch (e: Exception) {
+
+                        // Abre automaticamente no maior ângulo aberto suportado (ex.: 0.5x / 0.6x)
+                        val zoomState = bound.cameraInfo.zoomState.value
+                        val minZ = zoomState?.minZoomRatio ?: 1.0f
+                        minZoomRatio = minZ
+                        currentZoomRatio = minZ
+                        if (minZ < 0.99f) {
+                            bound.cameraControl.setZoomRatio(minZ)
+                        }
+                    } catch (_: Exception) {
                         captureError = "Câmera indisponível neste dispositivo."
                     }
                 }, ContextCompat.getMainExecutor(ctx))
@@ -214,18 +232,18 @@ private fun CameraPreviewContent(
             }
         )
 
-        // Moldura guia retangular
+        // Moldura guia ampla (94% x 72%) para capturar todas as peças restantes
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val frameW = size.width * 0.82f
-            val frameH = size.height * 0.50f
+            val frameW = size.width * 0.94f
+            val frameH = size.height * 0.66f
             val left = (size.width - frameW) / 2f
             val top = (size.height - frameH) / 2f
             drawRoundRect(
-                color = Color.White.copy(alpha = 0.88f),
+                color = Color.White.copy(alpha = 0.72f),
                 topLeft = Offset(left, top),
                 size = Size(frameW, frameH),
                 cornerRadius = CornerRadius(18f, 18f),
-                style = Stroke(width = 4f)
+                style = Stroke(width = 3f)
             )
         }
 
@@ -246,7 +264,7 @@ private fun CameraPreviewContent(
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Close,
-                    contentDescription = "Fechar câmera",
+                    contentDescription = s.close,
                     tint = Color.White
                 )
             }
@@ -256,7 +274,7 @@ private fun CameraPreviewContent(
                 shape = RoundedCornerShape(20.dp)
             ) {
                 Text(
-                    text = "${target.playerName} • Duplo ${target.roundValue}",
+                    text = "${target.playerName} • ${s.roundPrefix} ${target.roundValue}",
                     style = MaterialTheme.typography.labelLarge,
                     color = Color.White,
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
@@ -280,27 +298,66 @@ private fun CameraPreviewContent(
             ) {
                 Icon(
                     imageVector = if (torchEnabled) Icons.Rounded.FlashOn else Icons.Rounded.FlashOff,
-                    contentDescription = "Alternar flash",
+                    contentDescription = "Flash",
                     tint = if (hasFlash) Color.White else Color.White.copy(alpha = 0.4f)
                 )
             }
         }
 
-        // Rodapé com instrução e disparador
+        // Rodapé com seletor de ângulo aberto (se disponível), instrução e disparador
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 20.dp),
+                .padding(horizontal = 20.dp, vertical = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            if (minZoomRatio < 0.99f) {
+                Surface(
+                    color = Color.Black.copy(alpha = 0.65f),
+                    shape = RoundedCornerShape(20.dp),
+                    modifier = Modifier.padding(bottom = 10.dp)
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                    ) {
+                        val isWide = currentZoomRatio < 0.9f
+                        TextButton(
+                            onClick = {
+                                currentZoomRatio = minZoomRatio
+                                camera?.cameraControl?.setZoomRatio(minZoomRatio)
+                            }
+                        ) {
+                            Text(
+                                text = String.format(Locale.US, "%.1fx", minZoomRatio),
+                                color = if (isWide) Color(0xFF00E676) else Color.White,
+                                fontWeight = if (isWide) FontWeight.ExtraBold else FontWeight.Normal
+                            )
+                        }
+                        TextButton(
+                            onClick = {
+                                currentZoomRatio = 1.0f
+                                camera?.cameraControl?.setZoomRatio(1.0f)
+                            }
+                        ) {
+                            Text(
+                                text = "1.0x",
+                                color = if (!isWide) Color(0xFF00E676) else Color.White,
+                                fontWeight = if (!isWide) FontWeight.ExtraBold else FontWeight.Normal
+                            )
+                        }
+                    }
+                }
+            }
+
             Surface(
                 color = Color.Black.copy(alpha = 0.68f),
                 shape = RoundedCornerShape(12.dp)
             ) {
                 Text(
-                    text = captureError ?: "Enquadre as pedras restantes sobre uma superfície contrastante",
+                    text = captureError ?: "Afaste para enquadrar todas as pedras restantes sobre fundo contrastante",
                     style = MaterialTheme.typography.bodyMedium,
                     color = Color.White,
                     textAlign = TextAlign.Center,
@@ -308,7 +365,7 @@ private fun CameraPreviewContent(
                 )
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
             Button(
                 onClick = {
@@ -340,7 +397,7 @@ private fun CameraPreviewContent(
             ) {
                 Icon(
                     imageVector = Icons.Rounded.CameraAlt,
-                    contentDescription = "Capturar foto",
+                    contentDescription = s.takePhoto,
                     modifier = Modifier.size(32.dp)
                 )
             }
@@ -358,14 +415,23 @@ private fun ScanReviewContent(
     onConfirmScore: (Int) -> Unit,
     onClose: () -> Unit
 ) {
+    val s = LocalAppStrings.current
     var scoreText by rememberSaveable(scanResult) {
         mutableStateOf(scanResult?.totalPoints?.toString() ?: "0")
     }
+    var showAnnotated by remember { mutableStateOf(true) }
 
     LaunchedEffect(scanResult) {
         if (scanResult != null) {
             scoreText = scanResult.totalPoints.toString()
+            showAnnotated = scanResult.annotatedBitmap != null
         }
+    }
+
+    val previewBitmap = if (showAnnotated && scanResult?.annotatedBitmap != null) {
+        scanResult.annotatedBitmap
+    } else {
+        bitmap
     }
 
     Column(
@@ -396,37 +462,46 @@ private fun ScanReviewContent(
                     fontWeight = FontWeight.Bold
                 )
                 IconButton(onClick = onClose) {
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = "Fechar"
-                    )
+                    Icon(imageVector = Icons.Rounded.Close, contentDescription = s.close)
                 }
             }
 
             Text(
-                text = "${target.playerName} • Duplo ${target.roundValue}",
+                text = "${target.playerName} • ${s.roundPrefix} ${target.roundValue}",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.fillMaxWidth()
             )
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
             Surface(
                 shape = RoundedCornerShape(14.dp),
+                color = Color.Black,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(220.dp)
+                    .height(260.dp)
             ) {
                 Image(
-                    bitmap = bitmap.asImageBitmap(),
+                    bitmap = previewBitmap.asImageBitmap(),
                     contentDescription = "Foto capturada das pedras",
-                    contentScale = ContentScale.Crop,
+                    contentScale = ContentScale.Fit,
                     modifier = Modifier.fillMaxSize()
                 )
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            if (scanResult?.annotatedBitmap != null) {
+                TextButton(
+                    onClick = { showAnnotated = !showAnnotated },
+                    modifier = Modifier.align(Alignment.End)
+                ) {
+                    Icon(Icons.Rounded.Visibility, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(if (showAnnotated) "Ver foto original" else "Mostrar marcações verdes")
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
 
             if (isScanning) {
                 Row(
@@ -478,7 +553,7 @@ private fun ScanReviewContent(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(18.dp))
+                Spacer(modifier = Modifier.height(16.dp))
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -492,7 +567,7 @@ private fun ScanReviewContent(
                         },
                         modifier = Modifier.size(52.dp)
                     ) {
-                        Icon(Icons.Rounded.Remove, contentDescription = "Diminuir 1")
+                        Icon(Icons.Rounded.Remove, contentDescription = "-1")
                     }
 
                     OutlinedTextField(
@@ -513,11 +588,11 @@ private fun ScanReviewContent(
                         },
                         modifier = Modifier.size(52.dp)
                     ) {
-                        Icon(Icons.Rounded.Add, contentDescription = "Somar 1")
+                        Icon(Icons.Rounded.Add, contentDescription = "+1")
                     }
                 }
 
-                Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(18.dp))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -540,7 +615,7 @@ private fun ScanReviewContent(
                     ) {
                         Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Confirmar", fontWeight = FontWeight.Bold)
+                        Text(s.confirm, fontWeight = FontWeight.Bold)
                     }
                 }
             }

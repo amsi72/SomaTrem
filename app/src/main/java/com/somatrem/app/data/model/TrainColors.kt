@@ -6,19 +6,19 @@ data class TrainColorOption(
 )
 
 object TrainColors {
+    /**
+     * Cores reais dos 9 trens do conjunto Mexican Train.
+     */
     val palette: List<TrainColorOption> = listOf(
-        TrainColorOption("Vermelho", 0xFFD32F2F),
-        TrainColorOption("Azul", 0xFF1976D2),
-        TrainColorOption("Verde", 0xFF2E7D32),
-        TrainColorOption("Amarelo", 0xFFF9A825),
-        TrainColorOption("Laranja", 0xFFEF6C00),
-        TrainColorOption("Roxo", 0xFF7B1FA2),
-        TrainColorOption("Rosa", 0xFFC2185B),
-        TrainColorOption("Ciano", 0xFF00838F),
-        TrainColorOption("Marrom", 0xFF6D4C41),
-        TrainColorOption("Preto", 0xFF212121),
-        TrainColorOption("Cinza Claro", 0xFFBDBDBD),
-        TrainColorOption("Verde-Limão", 0xFF7CB342)
+        TrainColorOption("Marrom", 0xFF6D442B),
+        TrainColorOption("Azul", 0xFF0A7AC8),
+        TrainColorOption("Laranja", 0xFFF26419),
+        TrainColorOption("Branco", 0xFFF2F4F7),
+        TrainColorOption("Rosa", 0xFFE91EA4),
+        TrainColorOption("Verde", 0xFF00B87C),
+        TrainColorOption("Vermelho", 0xFFD62318),
+        TrainColorOption("Roxo", 0xFF4C2A85),
+        TrainColorOption("Amarelo", 0xFFF4DF3E)
     )
 
     fun defaultForPosition(position: Int): Long {

@@ -1,9 +1,18 @@
 package com.somatrem.app.ui.components
 
-import android.content.Intent
-import android.net.Uri
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,7 +31,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.EmojiEvents
-import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.RadioButtonChecked
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material3.AlertDialog
@@ -38,18 +46,27 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.somatrem.app.BuildConfig
+import com.somatrem.app.data.model.AppLanguage
 import com.somatrem.app.data.model.AppThemeMode
 import com.somatrem.app.data.model.GameHistoryItem
+import com.somatrem.app.data.model.LocalAppStrings
 import com.somatrem.app.data.model.PlayerUiModel
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.cos
+import kotlin.math.sin
 
 @Composable
 fun NewGameDialog(
@@ -57,26 +74,23 @@ fun NewGameDialog(
     onStartResetAll: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val s = LocalAppStrings.current
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Nova Partida", fontWeight = FontWeight.Bold) },
-        text = {
-            Text(
-                "Deseja manter os nomes e cores dos trens dos jogadores atuais ou começar uma cartela em branco?"
-            )
-        },
+        title = { Text(s.newGame, fontWeight = FontWeight.Bold) },
+        text = { Text(s.newGameDesc) },
         confirmButton = {
             Button(onClick = onStartKeepPlayers) {
-                Text("Manter jogadores")
+                Text(s.keepPlayers)
             }
         },
         dismissButton = {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(onClick = onDismiss) {
-                    Text("Cancelar")
+                    Text(s.cancel)
                 }
                 OutlinedButton(onClick = onStartResetAll) {
-                    Text("Limpar tudo")
+                    Text(s.clearAll)
                 }
             }
         }
@@ -89,9 +103,10 @@ fun ThemePickerDialog(
     onSelect: (AppThemeMode) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val s = LocalAppStrings.current
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Escolha o Tema", fontWeight = FontWeight.Bold) },
+        title = { Text(s.chooseTheme, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 AppThemeMode.entries.forEach { mode ->
@@ -133,7 +148,64 @@ fun ThemePickerDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("Fechar")
+                Text(s.close)
+            }
+        }
+    )
+}
+
+@Composable
+fun LanguagePickerDialog(
+    currentLanguage: AppLanguage,
+    onSelect: (AppLanguage) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val s = LocalAppStrings.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(s.chooseLanguage, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                AppLanguage.entries.forEach { lang ->
+                    val selected = lang == currentLanguage
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (selected) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onSelect(lang) }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = if (selected) {
+                                    Icons.Rounded.RadioButtonChecked
+                                } else {
+                                    Icons.Rounded.RadioButtonUnchecked
+                                },
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Text(
+                                text = lang.label,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(s.close)
             }
         }
     )
@@ -147,6 +219,7 @@ fun HistoryBottomSheet(
     onDeleteGame: (Long) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val s = LocalAppStrings.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val dateFormat = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale("pt", "BR"))
 
@@ -163,7 +236,7 @@ fun HistoryBottomSheet(
                 .padding(horizontal = 20.dp, vertical = 8.dp)
         ) {
             Text(
-                text = "Histórico de Partidas",
+                text = s.historyTitle,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold
             )
@@ -171,7 +244,7 @@ fun HistoryBottomSheet(
 
             if (history.isEmpty()) {
                 Text(
-                    text = "Nenhuma partida registrada ainda.",
+                    text = s.historyEmpty,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(vertical = 24.dp)
@@ -210,8 +283,14 @@ fun HistoryBottomSheet(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = buildString {
-                                            append(if (item.isCurrent) "Partida atual" else if (item.isFinished) "Finalizada" else "Em andamento")
-                                            append(" • ${item.playerCount} jog.")
+                                            append(
+                                                when {
+                                                    item.isCurrent -> s.currentGame
+                                                    item.isFinished -> s.finishedGame
+                                                    else -> s.inProgressGame
+                                                }
+                                            )
+                                            append(" • ${item.playerCount} ${s.playersShortCount}")
                                         },
                                         style = MaterialTheme.typography.labelLarge,
                                         fontWeight = FontWeight.Bold
@@ -223,7 +302,7 @@ fun HistoryBottomSheet(
                                     )
                                     if (item.hasAnyScore) {
                                         Text(
-                                            text = "Menor placar: ${item.winnerName} (${item.winnerScore} pts)",
+                                            text = "${s.lowestScoreLabel}: ${item.winnerName} (${item.winnerScore} ${s.ptsSuffix})",
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = MaterialTheme.colorScheme.primary
                                         )
@@ -232,7 +311,7 @@ fun HistoryBottomSheet(
                                 IconButton(onClick = { onDeleteGame(item.gameId) }) {
                                     Icon(
                                         imageVector = Icons.Rounded.DeleteOutline,
-                                        contentDescription = "Excluir partida",
+                                        contentDescription = s.removePlayer,
                                         tint = MaterialTheme.colorScheme.error
                                     )
                                 }
@@ -247,7 +326,7 @@ fun HistoryBottomSheet(
                 onClick = onDismiss,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("Fechar")
+                Text(s.close)
             }
             Spacer(modifier = Modifier.height(12.dp))
         }
@@ -261,8 +340,46 @@ fun PodiumBottomSheet(
     onNewGameKeepPlayers: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val s = LocalAppStrings.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val sorted = players.sortedWith(compareBy<PlayerUiModel> { it.gameTotal }.thenBy { it.position })
+    val champion = sorted.firstOrNull()
+
+    // Animação de celebração do vencedor
+    val scaleAnim = remember { Animatable(0.75f) }
+    val burstProgress = remember { Animatable(0f) }
+    val infiniteTransition = rememberInfiniteTransition(label = "trophyPulse")
+    val trophyScale by infiniteTransition.animateFloat(
+        initialValue = 1.0f,
+        targetValue = 1.14f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 700, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "trophyScale"
+    )
+
+    LaunchedEffect(Unit) {
+        scaleAnim.animateTo(
+            targetValue = 1f,
+            animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow)
+        )
+        burstProgress.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(durationMillis = 1200, easing = FastOutSlowInEasing)
+        )
+    }
+
+    val confettiColors = remember {
+        listOf(
+            Color(0xFFF4DF3E),
+            Color(0xFFD62318),
+            Color(0xFF0A7AC8),
+            Color(0xFF00B87C),
+            Color(0xFFE91EA4),
+            Color(0xFFF26419)
+        )
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -275,38 +392,107 @@ fun PodiumBottomSheet(
                 .align(Alignment.CenterHorizontally)
                 .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 8.dp)
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = Icons.Rounded.EmojiEvents,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.secondary,
-                    modifier = Modifier.size(28.dp)
-                )
-                Spacer(modifier = Modifier.width(10.dp))
-                Column {
-                    Text(
-                        text = "Fim de Jogo — Classificação Final",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "Vence quem somar menos pontos",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+            if (champion != null) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(140.dp)
+                ) {
+                    // Confete animado
+                    Canvas(modifier = Modifier.matchParentSize()) {
+                        val cx = size.width / 2f
+                        val cy = size.height / 2f
+                        val t = burstProgress.value
+                        val count = 18
+                        for (i in 0 until count) {
+                            val angle = (i * (360.0 / count)) * (Math.PI / 180.0)
+                            val dist = (26f + 115f * t)
+                            val px = cx + (cos(angle) * dist).toFloat()
+                            val py = cy + (sin(angle) * dist * 0.65f).toFloat() - (12f * t)
+                            val alpha = (1f - t * 0.65f).coerceIn(0f, 1f)
+                            drawCircle(
+                                color = confettiColors[i % confettiColors.size].copy(alpha = alpha),
+                                radius = (5f + (i % 3) * 2f),
+                                center = Offset(px, py)
+                            )
+                        }
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .graphicsLayer {
+                                scaleX = scaleAnim.value
+                                scaleY = scaleAnim.value
+                            }
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(vertical = 14.dp, horizontal = 16.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.EmojiEvents,
+                                contentDescription = s.winnerBanner,
+                                tint = Color(0xFFD99A00),
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .graphicsLayer {
+                                        scaleX = trophyScale
+                                        scaleY = trophyScale
+                                    }
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = s.winnerBanner,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = champion.name,
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.ExtraBold,
+                                textAlign = TextAlign.Center
+                            )
+                            Text(
+                                text = "${champion.gameTotal} ${s.ptsSuffix}",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
+                    }
                 }
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Text(
+                text = s.finalStandings,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Text(
+                text = s.lowestWinsHint,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
 
             sorted.forEachIndexed { index, player ->
                 val isFirst = index == 0
                 Surface(
                     shape = RoundedCornerShape(10.dp),
                     color = if (isFirst) {
-                        MaterialTheme.colorScheme.primaryContainer
+                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
                     } else {
                         MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
                     },
@@ -339,7 +525,7 @@ fun PodiumBottomSheet(
                             modifier = Modifier.weight(1f)
                         )
                         Text(
-                            text = "${player.gameTotal} pts",
+                            text = "${player.gameTotal} ${s.ptsSuffix}",
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.ExtraBold,
                             color = if (isFirst) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
@@ -357,75 +543,16 @@ fun PodiumBottomSheet(
                     onClick = onDismiss,
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text("Ver cartela")
+                    Text(s.viewScorecard)
                 }
                 Button(
                     onClick = onNewGameKeepPlayers,
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text("Nova partida")
+                    Text(s.newGame)
                 }
             }
             Spacer(modifier = Modifier.height(14.dp))
         }
     }
-}
-
-@Composable
-fun AboutDialog(onDismiss: () -> Unit) {
-    val context = LocalContext.current
-    val releasesUrl = "https://github.com/amsi72/SomaTrem/releases"
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                text = "Sobre o SomaTrem",
-                fontWeight = FontWeight.Bold
-            )
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "SomaTrem — Mexican Train",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Text(
-                    text = "Versão ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
-                    style = MaterialTheme.typography.bodyMedium
-                )
-                Text(
-                    text = "© 2026 Amsi72.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    text = "Gratuito, offline-first, sem anúncios e sem telemetria.",
-                    style = MaterialTheme.typography.bodyMedium
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                OutlinedButton(
-                    onClick = {
-                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(releasesUrl))
-                        context.startActivity(intent)
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.OpenInNew,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Ver releases no GitHub")
-                }
-            }
-        },
-        confirmButton = {
-            Button(onClick = onDismiss) {
-                Text("Fechar")
-            }
-        }
-    )
 }

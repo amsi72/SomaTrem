@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">SomaTrem</string>
-    <string name="app_subtitle">Mexican Train</string>
+    <string name="app_subtitle">Trem Mexicano</string>
     <string name="manual_action">Manual</string>
     <string name="new_game_action">Nova partida</string>
     <string name="history_action">Histórico</string>

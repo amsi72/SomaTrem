@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SomaTrem</string>
+    <string name="app_subtitle">Mexican Train</string>
+    <string name="manual_action">Manual</string>
+    <string name="new_game_action">New game</string>
+    <string name="history_action">History</string>
+    <string name="theme_action">Theme</string>
+    <string name="about_action">About</string>
+    <string name="copyright_notice">© 2026 Amsi72.</string>
+    <string name="releases_url">https://github.com/amsi72/SomaTrem/releases</string>
+</resources>
