@@ -27,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -41,6 +42,7 @@ import androidx.compose.ui.unit.sp
 import com.somatrem.app.data.model.GameConstants
 import com.somatrem.app.data.model.LocalAppStrings
 import com.somatrem.app.data.model.PlayerUiModel
+import com.somatrem.app.data.model.TrainColors
 import com.somatrem.app.ui.theme.LocalScorecardColors
 
 @Composable
@@ -66,7 +68,7 @@ fun ScorecardTable(
     ) {
         val labelColWidth = if (maxWidth < 380.dp) 80.dp else 94.dp
         val addColWidth = if (canAddPlayer) 42.dp else 0.dp
-        val minPlayerColWidth = 78.dp
+        val minPlayerColWidth = 84.dp
         val availableForPlayers = (maxWidth - labelColWidth - addColWidth).coerceAtLeast(0.dp)
         val playerCount = players.size.coerceAtLeast(1)
         val proportionalWidth = availableForPlayers / playerCount
@@ -74,17 +76,17 @@ fun ScorecardTable(
 
         // Em modo retrato (altura >= 460dp), todas as linhas cabem juntas na mesma tela sem rolagem vertical.
         val fitsVertically = maxHeight >= 460.dp
-        val totalUnits = 1.55f + (13f * 1.0f) + 0.95f + 1.15f // 16.65f
+        val totalUnits = 2.05f + (13f * 1.0f) + 0.95f + 1.15f // 17.15f
         val unitHeight = if (fitsVertically) {
             (maxHeight / totalUnits)
         } else {
             34.dp
         }
 
-        val headerHeight = (unitHeight * 1.55f).coerceAtLeast(52.dp)
-        val roundRowHeight = unitHeight.coerceAtLeast(28.dp)
-        val subTotalHeight = (unitHeight * 0.95f).coerceAtLeast(30.dp)
-        val gameTotalHeight = (unitHeight * 1.15f).coerceAtLeast(36.dp)
+        val headerHeight = (unitHeight * 2.05f).coerceAtLeast(70.dp)
+        val roundRowHeight = unitHeight.coerceAtLeast(27.dp)
+        val subTotalHeight = (unitHeight * 0.95f).coerceAtLeast(29.dp)
+        val gameTotalHeight = (unitHeight * 1.15f).coerceAtLeast(34.dp)
 
         val tableContent: @Composable () -> Unit = {
             Row(modifier = Modifier.fillMaxWidth()) {
@@ -108,8 +110,8 @@ fun ScorecardTable(
                             Text(
                                 text = s.playersHeader,
                                 style = MaterialTheme.typography.labelLarge.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = if (headerHeight < 62.dp) 11.sp else 12.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = if (headerHeight < 76.dp) 11.sp else 12.sp,
                                     lineHeight = 13.sp
                                 ),
                                 color = sc.primaryText,
@@ -264,7 +266,7 @@ private fun RoundLabelCell(
     val sc = LocalScorecardColors.current
     val s = LocalAppStrings.current
     val bg = if (isActive) sc.activeRoundBackground else sc.headerBackground
-    val tileHeight = (height - 10.dp).coerceIn(18.dp, 24.dp)
+    val tileHeight = (height - 9.dp).coerceIn(17.dp, 24.dp)
     val tileWidth = (tileHeight * 2.0f).coerceAtMost(width - 28.dp)
 
     Row(
@@ -285,7 +287,7 @@ private fun RoundLabelCell(
             text = round.toString(),
             style = MaterialTheme.typography.labelLarge.copy(
                 fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.Bold,
-                fontSize = if (height < 34.dp) 12.sp else 13.sp
+                fontSize = if (height < 33.dp) 12.sp else 13.sp
             ),
             color = if (isActive) sc.leaderAccent else sc.primaryText,
             modifier = Modifier.width(20.dp),
@@ -314,9 +316,27 @@ private fun PlayerColumn(
     val sc = LocalScorecardColors.current
     val s = LocalAppStrings.current
     val trainColor = Color(player.trainColorArgb)
+    val isLightTrain = TrainColors.isLightColor(player.trainColorArgb)
+    val nameBadgeBg = if (isLightTrain) {
+        trainColor.copy(alpha = 0.85f)
+    } else {
+        trainColor.copy(alpha = 0.22f)
+    }
+    val nameBadgeBorder = if (isLightTrain) {
+        sc.gridBorder.copy(alpha = 0.9f)
+    } else {
+        trainColor.copy(alpha = 0.55f)
+    }
+    val nameTextColor = if (isLightTrain) {
+        Color(0xFF172129)
+    } else {
+        sc.primaryText
+    }
+    val trainH = (headerHeight * 0.42f).coerceIn(24.dp, 36.dp)
+    val trainW = (trainH * 1.56f).coerceAtMost(width - 10.dp)
 
     Column(modifier = Modifier.width(width)) {
-        // Cabeçalho com faixa da cor do trem + ícone do trem (SEM taça durante a partida) + nome
+        // Cabeçalho com faixa da cor do trem + trem maior + nome em negrito com fundo/badge
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -330,34 +350,44 @@ private fun PlayerColumn(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(5.dp)
+                    .height(6.dp)
                     .background(trainColor)
             )
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 3.dp, vertical = 2.dp),
+                    .padding(horizontal = 3.dp, vertical = 3.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.SpaceEvenly
             ) {
                 TrainIconBadge(
                     colorArgb = player.trainColorArgb,
-                    width = 28.dp,
-                    height = (headerHeight * 0.28f).coerceIn(14.dp, 20.dp)
+                    width = trainW,
+                    height = trainH
                 )
-                Text(
-                    text = player.name,
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        fontWeight = FontWeight.Bold,
-                        fontSize = if (headerHeight < 64.dp) 10.sp else 11.sp,
-                        lineHeight = 12.sp
-                    ),
-                    color = sc.primaryText,
-                    textAlign = TextAlign.Center,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(nameBadgeBg)
+                        .border(0.75.dp, nameBadgeBorder, RoundedCornerShape(6.dp))
+                        .padding(horizontal = 3.dp, vertical = 2.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = player.name,
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = if (headerHeight < 78.dp) 10.5.sp else 11.5.sp,
+                            lineHeight = 12.5.sp
+                        ),
+                        color = nameTextColor,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             }
         }
 
@@ -392,7 +422,7 @@ private fun PlayerColumn(
                 text = player.subTotal.toString(),
                 style = MaterialTheme.typography.labelLarge.copy(
                     fontWeight = FontWeight.Bold,
-                    fontSize = if (subTotalHeight < 34.dp) 13.sp else 14.sp
+                    fontSize = if (subTotalHeight < 33.dp) 13.sp else 14.sp
                 ),
                 color = sc.primaryText
             )
@@ -429,7 +459,7 @@ private fun PlayerColumn(
                 text = player.gameTotal.toString(),
                 style = MaterialTheme.typography.titleMedium.copy(
                     fontWeight = FontWeight.ExtraBold,
-                    fontSize = if (gameTotalHeight < 42.dp) 14.sp else 16.sp
+                    fontSize = if (gameTotalHeight < 40.dp) 14.sp else 16.sp
                 ),
                 color = if (player.isLeader) sc.leaderAccent else sc.primaryText
             )
@@ -470,7 +500,7 @@ private fun ScoreCell(
                         text = "0",
                         style = MaterialTheme.typography.bodyMedium.copy(
                             fontWeight = FontWeight.ExtraBold,
-                            fontSize = if (height < 34.dp) 12.sp else 14.sp
+                            fontSize = if (height < 33.dp) 12.sp else 14.sp
                         ),
                         color = sc.leaderAccent
                     )
@@ -480,7 +510,7 @@ private fun ScoreCell(
                     text = score.toString(),
                     style = MaterialTheme.typography.bodyMedium.copy(
                         fontWeight = FontWeight.SemiBold,
-                        fontSize = if (height < 34.dp) 13.sp else 15.sp
+                        fontSize = if (height < 33.dp) 13.sp else 15.sp
                     ),
                     color = sc.primaryText
                 )

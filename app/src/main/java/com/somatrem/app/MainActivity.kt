@@ -1,13 +1,17 @@
 package com.somatrem.app
 
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material.icons.Icons
@@ -21,15 +25,20 @@ import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -40,8 +49,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.somatrem.app.data.model.AppThemeMode
 import com.somatrem.app.data.model.LocalAppStrings
@@ -91,6 +102,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun SomaTremRoot(viewModel: MainViewModel) {
     val s = LocalAppStrings.current
+    val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val history by viewModel.history.collectAsStateWithLifecycle()
     val cameraTarget by viewModel.cameraTarget.collectAsStateWithLifecycle()
@@ -98,6 +110,10 @@ private fun SomaTremRoot(viewModel: MainViewModel) {
     val lastScanResult by viewModel.lastScanResult.collectAsStateWithLifecycle()
     val lastCapturedBitmap by viewModel.lastCapturedBitmap.collectAsStateWithLifecycle()
     val podiumDismissedForGameId by viewModel.podiumDismissedForGameId.collectAsStateWithLifecycle()
+    val availableRelease by viewModel.availableRelease.collectAsStateWithLifecycle()
+    val isCheckingUpdate by viewModel.isCheckingUpdate.collectAsStateWithLifecycle()
+    val isDownloadingUpdate by viewModel.isDownloadingUpdate.collectAsStateWithLifecycle()
+    val updateProgress by viewModel.updateProgress.collectAsStateWithLifecycle()
 
     var editingPlayerId by rememberSaveable { mutableStateOf<Long?>(null) }
     var editingScorePlayerId by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -135,6 +151,14 @@ private fun SomaTremRoot(viewModel: MainViewModel) {
     if (showAboutScreen) {
         AboutScreen(
             currentLanguage = uiState.language,
+            autoUpdateEnabled = uiState.autoUpdateEnabled,
+            isCheckingUpdate = isCheckingUpdate,
+            onToggleAutoUpdate = viewModel::setAutoUpdateEnabled,
+            onCheckUpdate = {
+                viewModel.checkForUpdates {
+                    Toast.makeText(context, s.upToDateToast, Toast.LENGTH_SHORT).show()
+                }
+            },
             onOpenSupport = { showSupportScreen = true },
             onOpenLanguagePicker = { showLanguageDialog = true },
             onClose = { showAboutScreen = false }
@@ -147,6 +171,21 @@ private fun SomaTremRoot(viewModel: MainViewModel) {
                     showLanguageDialog = false
                 },
                 onDismiss = { showLanguageDialog = false }
+            )
+        }
+        val aboutRelease = availableRelease
+        if (aboutRelease != null) {
+            UpdateAvailableDialog(
+                versionName = aboutRelease.versionName,
+                notes = aboutRelease.notes,
+                isDownloading = isDownloadingUpdate,
+                progress = updateProgress,
+                onUpdateNow = {
+                    viewModel.downloadAndInstallUpdate(context) {
+                        Toast.makeText(context, s.downloadFailedToast, Toast.LENGTH_SHORT).show()
+                    }
+                },
+                onDismiss = viewModel::dismissUpdateDialog
             )
         }
         return
@@ -175,14 +214,12 @@ private fun SomaTremRoot(viewModel: MainViewModel) {
                     }
                 },
                 actions = {
-                    // Chaveador rápido de Modo Escuro / Claro
                     IconButton(onClick = viewModel::toggleDarkMode) {
                         Icon(
                             imageVector = if (isDarkActive) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
                             contentDescription = if (isDarkActive) s.lightModeToggle else s.darkModeToggle
                         )
                     }
-                    // Botão de Manual sempre visível
                     IconButton(onClick = { showManual = true }) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.MenuBook,
@@ -228,6 +265,16 @@ private fun SomaTremRoot(viewModel: MainViewModel) {
                                 onClick = {
                                     showOverflowMenu = false
                                     showLanguageDialog = true
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(s.checkUpdateLabel) },
+                                leadingIcon = { Icon(Icons.Rounded.SystemUpdate, contentDescription = null) },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    viewModel.checkForUpdates {
+                                        Toast.makeText(context, s.upToDateToast, Toast.LENGTH_SHORT).show()
+                                    }
                                 }
                             )
                             DropdownMenuItem(
@@ -374,6 +421,22 @@ private fun SomaTremRoot(viewModel: MainViewModel) {
         )
     }
 
+    val release = availableRelease
+    if (release != null) {
+        UpdateAvailableDialog(
+            versionName = release.versionName,
+            notes = release.notes,
+            isDownloading = isDownloadingUpdate,
+            progress = updateProgress,
+            onUpdateNow = {
+                viewModel.downloadAndInstallUpdate(context) {
+                    Toast.makeText(context, s.downloadFailedToast, Toast.LENGTH_SHORT).show()
+                }
+            },
+            onDismiss = viewModel::dismissUpdateDialog
+        )
+    }
+
     if (uiState.isFinished &&
         uiState.players.isNotEmpty() &&
         podiumDismissedForGameId != uiState.gameId
@@ -386,4 +449,58 @@ private fun SomaTremRoot(viewModel: MainViewModel) {
             onDismiss = viewModel::dismissPodium
         )
     }
+}
+
+@Composable
+private fun UpdateAvailableDialog(
+    versionName: String,
+    notes: String,
+    isDownloading: Boolean,
+    progress: Float,
+    onUpdateNow: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val s = LocalAppStrings.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("${s.updateAvailableTitle}: v$versionName", fontWeight = FontWeight.Bold) },
+        text = {
+            Column {
+                if (notes.isNotBlank()) {
+                    Text(
+                        text = notes.take(450),
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
+                if (isDownloading) {
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Text(
+                        text = "${s.downloadingUpdate} ${(progress * 100).toInt()}%",
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    LinearProgressIndicator(
+                        progress = { progress },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onUpdateNow,
+                enabled = !isDownloading
+            ) {
+                Text(s.updateNowBtn)
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                enabled = !isDownloading
+            ) {
+                Text(s.updateLaterBtn)
+            }
+        }
+    )
 }

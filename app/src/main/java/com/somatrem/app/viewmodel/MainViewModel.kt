@@ -1,5 +1,6 @@
 package com.somatrem.app.viewmodel
 
+import android.content.Context
 import android.graphics.Bitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -17,12 +18,15 @@ import com.somatrem.app.data.repository.GameRepository
 import com.somatrem.app.data.repository.ThemePreferences
 import com.somatrem.app.scanner.DominoScanResult
 import com.somatrem.app.scanner.DominoTileScanner
+import com.somatrem.app.updater.ReleaseInfo
+import com.somatrem.app.updater.UpdateChecker
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
@@ -36,6 +40,7 @@ data class MainUiState(
     val players: List<PlayerUiModel> = emptyList(),
     val themeMode: AppThemeMode = AppThemeMode.CLASSIC_LIGHT,
     val language: AppLanguage = AppLanguage.PT,
+    val autoUpdateEnabled: Boolean = true,
     val canAddPlayer: Boolean = false,
     val canRemovePlayer: Boolean = false
 )
@@ -68,6 +73,19 @@ class MainViewModel(
     private val _lastCapturedBitmap = MutableStateFlow<Bitmap?>(null)
     val lastCapturedBitmap: StateFlow<Bitmap?> = _lastCapturedBitmap.asStateFlow()
 
+    private val _availableRelease = MutableStateFlow<ReleaseInfo?>(null)
+    val availableRelease: StateFlow<ReleaseInfo?> = _availableRelease.asStateFlow()
+
+    private val _isCheckingUpdate = MutableStateFlow(false)
+    val isCheckingUpdate: StateFlow<Boolean> = _isCheckingUpdate.asStateFlow()
+
+    private val _isDownloadingUpdate = MutableStateFlow(false)
+    val isDownloadingUpdate: StateFlow<Boolean> = _isDownloadingUpdate.asStateFlow()
+
+    private val _updateProgress = MutableStateFlow(0f)
+    val updateProgress: StateFlow<Float> = _updateProgress.asStateFlow()
+
+    private var didAutoCheckOnLaunch = false
     private val playersRaw = mutableMapOf<Long, PlayerEntity>()
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -87,10 +105,16 @@ class MainViewModel(
     val uiState: StateFlow<MainUiState> = combine(
         activeGameFlow,
         themePreferences.themeMode,
-        themePreferences.language
-    ) { (game, playerEntities, scoreEntities), themeMode, language ->
+        themePreferences.language,
+        themePreferences.autoUpdateEnabled
+    ) { (game, playerEntities, scoreEntities), themeMode, language, autoUpdateEnabled ->
         if (game == null) {
-            MainUiState(isLoading = true, themeMode = themeMode, language = language)
+            MainUiState(
+                isLoading = true,
+                themeMode = themeMode,
+                language = language,
+                autoUpdateEnabled = autoUpdateEnabled
+            )
         } else {
             playersRaw.clear()
             playerEntities.forEach { playersRaw[it.id] = it }
@@ -126,6 +150,7 @@ class MainViewModel(
                 players = playerUiModels,
                 themeMode = themeMode,
                 language = language,
+                autoUpdateEnabled = autoUpdateEnabled,
                 canAddPlayer = playerEntities.size < GameConstants.MAX_PLAYERS,
                 canRemovePlayer = playerEntities.size > GameConstants.MIN_PLAYERS
             )
@@ -147,6 +172,16 @@ class MainViewModel(
         viewModelScope.launch {
             repository.ensureCurrentGame()
         }
+        viewModelScope.launch {
+            val enabled = themePreferences.autoUpdateEnabled.first()
+            if (enabled && !didAutoCheckOnLaunch) {
+                didAutoCheckOnLaunch = true
+                val release = UpdateChecker.checkLatestRelease()
+                if (release != null) {
+                    _availableRelease.value = release
+                }
+            }
+        }
     }
 
     fun setThemeMode(mode: AppThemeMode) {
@@ -167,6 +202,54 @@ class MainViewModel(
     fun setLanguage(language: AppLanguage) {
         viewModelScope.launch {
             themePreferences.setLanguage(language)
+        }
+    }
+
+    fun setAutoUpdateEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            themePreferences.setAutoUpdateEnabled(enabled)
+        }
+    }
+
+    fun checkForUpdates(onUpToDate: () -> Unit) {
+        if (_isCheckingUpdate.value) return
+        _isCheckingUpdate.value = true
+        viewModelScope.launch {
+            val release = UpdateChecker.checkLatestRelease()
+            _isCheckingUpdate.value = false
+            if (release != null) {
+                _availableRelease.value = release
+            } else {
+                onUpToDate()
+            }
+        }
+    }
+
+    fun dismissUpdateDialog() {
+        if (!_isDownloadingUpdate.value) {
+            _availableRelease.value = null
+            _updateProgress.value = 0f
+        }
+    }
+
+    fun downloadAndInstallUpdate(context: Context, onFailed: () -> Unit) {
+        val release = _availableRelease.value ?: return
+        if (_isDownloadingUpdate.value) return
+        _isDownloadingUpdate.value = true
+        _updateProgress.value = 0f
+        viewModelScope.launch {
+            val apk = UpdateChecker.downloadApk(context, release) { progress ->
+                _updateProgress.value = progress
+            }
+            _isDownloadingUpdate.value = false
+            if (apk != null) {
+                _availableRelease.value = null
+                _updateProgress.value = 0f
+                UpdateChecker.installApk(context, apk)
+            } else {
+                _updateProgress.value = 0f
+                onFailed()
+            }
         }
     }
 

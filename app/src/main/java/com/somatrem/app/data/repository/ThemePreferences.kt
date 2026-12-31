@@ -1,6 +1,7 @@
 package com.somatrem.app.data.repository
 
 import android.content.Context
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -14,6 +15,7 @@ private val Context.settingsDataStore by preferencesDataStore(name = "somatrem_p
 class ThemePreferences(private val context: Context) {
     private val themeKey = stringPreferencesKey("theme_mode")
     private val languageKey = stringPreferencesKey("app_language")
+    private val autoUpdateKey = booleanPreferencesKey("auto_update_enabled")
 
     val themeMode: Flow<AppThemeMode> = context.settingsDataStore.data.map { prefs ->
         AppThemeMode.fromStorageKey(prefs[themeKey])
@@ -21,6 +23,10 @@ class ThemePreferences(private val context: Context) {
 
     val language: Flow<AppLanguage> = context.settingsDataStore.data.map { prefs ->
         AppLanguage.fromCode(prefs[languageKey])
+    }
+
+    val autoUpdateEnabled: Flow<Boolean> = context.settingsDataStore.data.map { prefs ->
+        prefs[autoUpdateKey] ?: true
     }
 
     suspend fun setThemeMode(mode: AppThemeMode) {
@@ -32,6 +38,12 @@ class ThemePreferences(private val context: Context) {
     suspend fun setLanguage(language: AppLanguage) {
         context.settingsDataStore.edit { prefs ->
             prefs[languageKey] = language.code
+        }
+    }
+
+    suspend fun setAutoUpdateEnabled(enabled: Boolean) {
+        context.settingsDataStore.edit { prefs ->
+            prefs[autoUpdateKey] = enabled
         }
     }
 }

@@ -36,6 +36,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -66,6 +67,10 @@ private const val CONTACT_EMAIL = "amsi72@111072.xyz"
 @Composable
 fun AboutScreen(
     currentLanguage: AppLanguage,
+    autoUpdateEnabled: Boolean,
+    isCheckingUpdate: Boolean,
+    onToggleAutoUpdate: (Boolean) -> Unit,
+    onCheckUpdate: () -> Unit,
     onOpenSupport: () -> Unit,
     onOpenLanguagePicker: () -> Unit,
     onClose: () -> Unit
@@ -167,8 +172,37 @@ fun AboutScreen(
                         }
                     }
                 )
+
+                // Verificação automática de atualizações (padrão Amsi72)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = s.autoUpdateLabel,
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Switch(
+                        checked = autoUpdateEnabled,
+                        onCheckedChange = onToggleAutoUpdate
+                    )
+                }
+
                 AboutActionRow(
                     icon = Icons.Outlined.SystemUpdate,
+                    title = if (isCheckingUpdate) s.checkingUpdateLabel else s.checkUpdateLabel,
+                    onClick = {
+                        if (!isCheckingUpdate) onCheckUpdate()
+                    }
+                )
+
+                AboutActionRow(
+                    icon = Icons.Outlined.Code,
                     title = s.releasesLabel,
                     onClick = {
                         runCatching {
