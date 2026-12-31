@@ -1,0 +1,606 @@
+package com.somatrem.app.ui.screens
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Matrix
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.camera.core.Camera
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageCapture
+import androidx.camera.core.ImageCaptureException
+import androidx.camera.core.ImageProxy
+import androidx.camera.core.Preview
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CameraAlt
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.FlashOff
+import androidx.compose.material.icons.rounded.FlashOn
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.somatrem.app.data.model.GameConstants
+import com.somatrem.app.data.model.ScoreCalculator
+import com.somatrem.app.scanner.DominoScanResult
+import com.somatrem.app.viewmodel.CameraTarget
+import java.util.concurrent.Executors
+
+@Composable
+fun CameraScannerScreen(
+    target: CameraTarget,
+    isScanning: Boolean,
+    scanResult: DominoScanResult?,
+    capturedBitmap: Bitmap?,
+    onPhotoCaptured: (Bitmap) -> Unit,
+    onRetry: () -> Unit,
+    onConfirmScore: (Int) -> Unit,
+    onClose: () -> Unit
+) {
+    val context = LocalContext.current
+    var hasPermission by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+                PackageManager.PERMISSION_GRANTED
+        )
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        hasPermission = granted
+    }
+
+    LaunchedEffect(Unit) {
+        if (!hasPermission) {
+            permissionLauncher.launch(Manifest.permission.CAMERA)
+        }
+    }
+
+    Surface(
+        color = Color.Black,
+        modifier = Modifier.fillMaxSize()
+    ) {
+        when {
+            capturedBitmap != null -> {
+                ScanReviewContent(
+                    target = target,
+                    bitmap = capturedBitmap,
+                    isScanning = isScanning,
+                    scanResult = scanResult,
+                    onRetry = onRetry,
+                    onConfirmScore = onConfirmScore,
+                    onClose = onClose
+                )
+            }
+            !hasPermission -> {
+                PermissionDeniedContent(
+                    onRequestAgain = { permissionLauncher.launch(Manifest.permission.CAMERA) },
+                    onClose = onClose
+                )
+            }
+            else -> {
+                CameraPreviewContent(
+                    target = target,
+                    onPhotoCaptured = onPhotoCaptured,
+                    onClose = onClose
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CameraPreviewContent(
+    target: CameraTarget,
+    onPhotoCaptured: (Bitmap) -> Unit,
+    onClose: () -> Unit
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val cameraExecutor = remember { Executors.newSingleThreadExecutor() }
+
+    var camera by remember { mutableStateOf<Camera?>(null) }
+    var torchEnabled by rememberSaveable { mutableStateOf(false) }
+    var hasFlash by remember { mutableStateOf(false) }
+    var captureError by remember { mutableStateOf<String?>(null) }
+
+    val imageCapture = remember {
+        ImageCapture.Builder()
+            .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+            .build()
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            try {
+                camera?.cameraControl?.enableTorch(false)
+            } catch (_: Exception) {
+            }
+            cameraExecutor.shutdown()
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { ctx ->
+                val previewView = PreviewView(ctx).apply {
+                    scaleType = PreviewView.ScaleType.FILL_CENTER
+                }
+                val cameraProviderFuture = ProcessCameraProvider.getInstance(ctx)
+                cameraProviderFuture.addListener({
+                    try {
+                        val cameraProvider = cameraProviderFuture.get()
+                        val preview = Preview.Builder().build().also {
+                            it.surfaceProvider = previewView.surfaceProvider
+                        }
+                        cameraProvider.unbindAll()
+                        val bound = cameraProvider.bindToLifecycle(
+                            lifecycleOwner,
+                            CameraSelector.DEFAULT_BACK_CAMERA,
+                            preview,
+                            imageCapture
+                        )
+                        camera = bound
+                        hasFlash = bound.cameraInfo.hasFlashUnit()
+                    } catch (e: Exception) {
+                        captureError = "Câmera indisponível neste dispositivo."
+                    }
+                }, ContextCompat.getMainExecutor(ctx))
+                previewView
+            }
+        )
+
+        // Moldura guia retangular
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val frameW = size.width * 0.82f
+            val frameH = size.height * 0.50f
+            val left = (size.width - frameW) / 2f
+            val top = (size.height - frameH) / 2f
+            drawRoundRect(
+                color = Color.White.copy(alpha = 0.88f),
+                topLeft = Offset(left, top),
+                size = Size(frameW, frameH),
+                cornerRadius = CornerRadius(18f, 18f),
+                style = Stroke(width = 4f)
+            )
+        }
+
+        // Barra superior
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(
+                onClick = onClose,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.55f))
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = "Fechar câmera",
+                    tint = Color.White
+                )
+            }
+
+            Surface(
+                color = Color.Black.copy(alpha = 0.6f),
+                shape = RoundedCornerShape(20.dp)
+            ) {
+                Text(
+                    text = "${target.playerName} • Duplo ${target.roundValue}",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = Color.White,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                )
+            }
+
+            IconButton(
+                onClick = {
+                    val next = !torchEnabled
+                    torchEnabled = next
+                    try {
+                        camera?.cameraControl?.enableTorch(next)
+                    } catch (_: Exception) {
+                        torchEnabled = false
+                    }
+                },
+                enabled = hasFlash,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = if (hasFlash) 0.55f else 0.25f))
+            ) {
+                Icon(
+                    imageVector = if (torchEnabled) Icons.Rounded.FlashOn else Icons.Rounded.FlashOff,
+                    contentDescription = "Alternar flash",
+                    tint = if (hasFlash) Color.White else Color.White.copy(alpha = 0.4f)
+                )
+            }
+        }
+
+        // Rodapé com instrução e disparador
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Surface(
+                color = Color.Black.copy(alpha = 0.68f),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Text(
+                    text = captureError ?: "Enquadre as pedras restantes sobre uma superfície contrastante",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color.White,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Button(
+                onClick = {
+                    captureError = null
+                    imageCapture.takePicture(
+                        cameraExecutor,
+                        object : ImageCapture.OnImageCapturedCallback() {
+                            override fun onCaptureSuccess(image: ImageProxy) {
+                                try {
+                                    val rotated = imageProxyToRotatedBitmap(image)
+                                    ContextCompat.getMainExecutor(context).execute {
+                                        onPhotoCaptured(rotated)
+                                    }
+                                } finally {
+                                    image.close()
+                                }
+                            }
+
+                            override fun onError(exception: ImageCaptureException) {
+                                ContextCompat.getMainExecutor(context).execute {
+                                    captureError = "Falha ao capturar foto. Tente novamente."
+                                }
+                            }
+                        }
+                    )
+                },
+                shape = CircleShape,
+                modifier = Modifier.size(72.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.CameraAlt,
+                    contentDescription = "Capturar foto",
+                    modifier = Modifier.size(32.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ScanReviewContent(
+    target: CameraTarget,
+    bitmap: Bitmap,
+    isScanning: Boolean,
+    scanResult: DominoScanResult?,
+    onRetry: () -> Unit,
+    onConfirmScore: (Int) -> Unit,
+    onClose: () -> Unit
+) {
+    var scoreText by rememberSaveable(scanResult) {
+        mutableStateOf(scanResult?.totalPoints?.toString() ?: "0")
+    }
+
+    LaunchedEffect(scanResult) {
+        if (scanResult != null) {
+            scoreText = scanResult.totalPoints.toString()
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .imePadding()
+            .verticalScroll(rememberScrollState())
+            .padding(20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 600.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Revisar Contagem",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold
+                )
+                IconButton(onClick = onClose) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "Fechar"
+                    )
+                }
+            }
+
+            Text(
+                text = "${target.playerName} • Duplo ${target.roundValue}",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(220.dp)
+            ) {
+                Image(
+                    bitmap = bitmap.asImageBitmap(),
+                    contentDescription = "Foto capturada das pedras",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            if (isScanning) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                    modifier = Modifier.padding(vertical = 24.dp)
+                ) {
+                    CircularProgressIndicator(modifier = Modifier.size(28.dp))
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Text("Analisando pedras localmente...")
+                }
+            } else if (scanResult != null) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (scanResult.isLowConfidence) {
+                        MaterialTheme.colorScheme.secondaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.primaryContainer
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = if (scanResult.isLowConfidence) {
+                                Icons.Rounded.WarningAmber
+                            } else {
+                                Icons.Rounded.Check
+                            },
+                            contentDescription = null,
+                            tint = if (scanResult.isLowConfidence) {
+                                MaterialTheme.colorScheme.onSecondaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            }
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = scanResult.message,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (scanResult.isLowConfidence) {
+                                MaterialTheme.colorScheme.onSecondaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            }
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(18.dp))
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            val current = ScoreCalculator.parseScoreSafely(scoreText) ?: 0
+                            scoreText = (current - 1).coerceAtLeast(0).toString()
+                        },
+                        modifier = Modifier.size(52.dp)
+                    ) {
+                        Icon(Icons.Rounded.Remove, contentDescription = "Diminuir 1")
+                    }
+
+                    OutlinedTextField(
+                        value = scoreText,
+                        onValueChange = { raw ->
+                            scoreText = raw.filter { it.isDigit() }.take(3)
+                        },
+                        label = { Text("Total de pontos") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+
+                    OutlinedButton(
+                        onClick = {
+                            val current = ScoreCalculator.parseScoreSafely(scoreText) ?: 0
+                            scoreText = (current + 1).coerceAtMost(GameConstants.MAX_SCORE).toString()
+                        },
+                        modifier = Modifier.size(52.dp)
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = "Somar 1")
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(20.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onRetry,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Nova foto")
+                    }
+                    Button(
+                        onClick = {
+                            val finalScore = ScoreCalculator.parseScoreSafely(scoreText) ?: 0
+                            onConfirmScore(finalScore)
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Confirmar", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PermissionDeniedContent(
+    onRequestAgain: () -> Unit,
+    onClose: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.CameraAlt,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(52.dp)
+        )
+        Spacer(modifier = Modifier.height(14.dp))
+        Text(
+            text = "Permissão de câmera necessária",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = "Para fotografar e estimar a soma das pedras restantes, permita o acesso à câmera.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
+        Spacer(modifier = Modifier.height(20.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedButton(onClick = onClose) {
+                Text("Voltar")
+            }
+            Button(onClick = onRequestAgain) {
+                Text("Permitir câmera")
+            }
+        }
+    }
+}
+
+private fun imageProxyToRotatedBitmap(image: ImageProxy): Bitmap {
+    val rawBitmap = image.toBitmap()
+    val rotation = image.imageInfo.rotationDegrees.toFloat()
+    if (rotation == 0f) return rawBitmap
+    val matrix = Matrix().apply { postRotate(rotation) }
+    val rotated = Bitmap.createBitmap(rawBitmap, 0, 0, rawBitmap.width, rawBitmap.height, matrix, true)
+    if (rotated !== rawBitmap) rawBitmap.recycle()
+    return rotated
+}

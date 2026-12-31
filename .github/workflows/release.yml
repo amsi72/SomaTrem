@@ -1,0 +1,137 @@
+name: Build and Release SomaTrem
+
+on:
+  push:
+    tags:
+      - "[0-9]+.[0-9]+"
+      - "[0-9]+.[0-9]+.[0-9]+"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build, Sign and Publish Release APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Setup Gradle with Cache
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+
+      - name: Validate and Decode Persistent Keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          MISSING=""
+          [ -z "$KEYSTORE_BASE64" ] && MISSING="$MISSING KEYSTORE_BASE64"
+          [ -z "$KEYSTORE_PASSWORD" ] && MISSING="$MISSING KEYSTORE_PASSWORD"
+          [ -z "$KEY_ALIAS" ] && MISSING="$MISSING KEY_ALIAS"
+          [ -z "$KEY_PASSWORD" ] && MISSING="$MISSING KEY_PASSWORD"
+
+          if [ -n "$MISSING" ]; then
+            echo "::error::Secrets de assinatura ausentes:$MISSING. Configure em Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+
+          printf '%s' "$KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > app/release.keystore
+          if [ ! -s app/release.keystore ]; then
+            echo "::error::Falha ao decodificar app/release.keystore a partir de KEYSTORE_BASE64."
+            exit 1
+          fi
+
+          if ! keytool -list -keystore app/release.keystore -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null 2>&1; then
+            echo "::error::Falha ao validar app/release.keystore com KEYSTORE_PASSWORD e KEY_ALIAS."
+            exit 1
+          fi
+
+          echo "Keystore persistente validado com sucesso."
+
+      - name: Make gradlew executable
+        run: |
+          if [ -f "./gradlew" ]; then
+            chmod +x ./gradlew
+          fi
+
+      - name: Run Unit Tests
+        run: |
+          if [ -f "./gradlew" ]; then
+            ./gradlew testDebugUnitTest --no-daemon
+          else
+            gradle testDebugUnitTest --no-daemon
+          fi
+
+      - name: Build Signed Release APK
+        env:
+          KEYSTORE_FILE: release.keystore
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -f "./gradlew" ]; then
+            ./gradlew assembleRelease --no-daemon --stacktrace
+          else
+            gradle assembleRelease --no-daemon --stacktrace
+          fi
+
+      - name: Prepare Release Asset
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            VERSION_NAME="${GITHUB_REF_NAME}"
+          else
+            VERSION_NAME=$(grep 'versionName =' app/build.gradle.kts | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/')
+          fi
+          APK_SRC="app/build/outputs/apk/release/app-release.apk"
+          if [ ! -f "$APK_SRC" ]; then
+            echo "::error::APK de release não encontrado em $APK_SRC"
+            exit 1
+          fi
+          APK_DST="app/build/outputs/apk/release/SomaTrem-${VERSION_NAME}.apk"
+          cp "$APK_SRC" "$APK_DST"
+          echo "VERSION_NAME=${VERSION_NAME}" >> "$GITHUB_ENV"
+          echo "APK_PATH=${APK_DST}" >> "$GITHUB_ENV"
+
+      - name: Publish Public GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.VERSION_NAME }}
+          name: SomaTrem ${{ env.VERSION_NAME }}
+          draft: false
+          prerelease: false
+          files: ${{ env.APK_PATH }}
+          body: |
+            ## SomaTrem ${{ env.VERSION_NAME }}
+
+            - Cartela clássica de Mexican Train (Duplo 12 ao 0) com `Sub Total` e `Game Total` automáticos.
+            - 2 a 12 jogadores com nome e cor do trem personalizáveis.
+            - Entrada manual de pontos e leitura local por foto com revisão.
+            - Manual rápido integrado 100% offline.
+            - Temas: Cartela Clássica, Escuro e AMOLED.
+
+            **Instalação:** baixe o arquivo `SomaTrem-${{ env.VERSION_NAME }}.apk` e abra no Android (8.0+).
+            © 2026 Amsi72.
+
+      - name: Upload Artifact (manual run)
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: SomaTrem-${{ env.VERSION_NAME }}
+          path: ${{ env.APK_PATH }}
