@@ -26,7 +26,6 @@ import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -146,6 +145,11 @@ private fun SomaTremRoot(viewModel: MainViewModel) {
 
     if (showSupportScreen) {
         SupportScreen(onClose = { showSupportScreen = false })
+        return
+    }
+
+    if (showManual) {
+        QuickManualBottomSheet(onDismiss = { showManual = false })
         return
     }
 
@@ -270,16 +274,6 @@ private fun SomaTremRoot(viewModel: MainViewModel) {
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text(s.checkUpdateLabel) },
-                                leadingIcon = { Icon(Icons.Rounded.SystemUpdate, contentDescription = null) },
-                                onClick = {
-                                    showOverflowMenu = false
-                                    viewModel.checkForUpdates {
-                                        Toast.makeText(context, s.upToDateToast, Toast.LENGTH_SHORT).show()
-                                    }
-                                }
-                            )
-                            DropdownMenuItem(
                                 text = { Text(s.support) },
                                 leadingIcon = { Icon(Icons.Rounded.FavoriteBorder, contentDescription = null) },
                                 onClick = {
@@ -369,10 +363,6 @@ private fun SomaTremRoot(viewModel: MainViewModel) {
                 editingScoreRound = null
             }
         )
-    }
-
-    if (showManual) {
-        QuickManualBottomSheet(onDismiss = { showManual = false })
     }
 
     if (showNewGameDialog) {

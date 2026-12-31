@@ -184,15 +184,18 @@ class MainViewModel(
         }
     }
 
+    private var lastDarkTheme: AppThemeMode = AppThemeMode.GRAPHITE
+
     fun setThemeMode(mode: AppThemeMode) {
+        if (!mode.isLight) lastDarkTheme = mode
         viewModelScope.launch {
             themePreferences.setThemeMode(mode)
         }
     }
 
     fun toggleDarkMode() {
-        val next = if (uiState.value.themeMode == AppThemeMode.CLASSIC_LIGHT) {
-            AppThemeMode.DARK
+        val next = if (uiState.value.themeMode.isLight) {
+            lastDarkTheme
         } else {
             AppThemeMode.CLASSIC_LIGHT
         }

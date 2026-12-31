@@ -2,6 +2,7 @@ package com.somatrem.app.ui.theme
 
 import android.app.Activity
 import android.os.Build
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -44,26 +45,7 @@ data class ScorecardColors(
     val dominoPip: Color
 )
 
-val LocalScorecardColors = staticCompositionLocalOf {
-    ScorecardColors(
-        paperBackground = Color(0xFFFAF8F3),
-        cellBackground = Color(0xFFFFFFFF),
-        headerBackground = Color(0xFFF0ECE1),
-        subTotalBackground = Color(0xFFECE6D8),
-        gameTotalBackground = Color(0xFFDFD7C4),
-        activeRoundBackground = Color(0xFFFFF5D6),
-        leaderCellBackground = Color(0xFFE3F3EA),
-        leaderAccent = Color(0xFF1B6B46),
-        gridBorder = Color(0xFFC6C0B4),
-        columnDivider = Color(0xFFA8A193),
-        totalBorder = Color(0xFF2B353D),
-        primaryText = Color(0xFF172129),
-        secondaryText = Color(0xFF4F5D67),
-        dominoFace = Color(0xFFFDFBF7),
-        dominoBorder = Color(0xFF303840),
-        dominoPip = Color(0xFF171C20)
-    )
-}
+val LocalScorecardColors = staticCompositionLocalOf { ClassicLightScorecard }
 
 private val ClassicLightScheme = lightColorScheme(
     primary = Color(0xFF1B6B46),
@@ -85,44 +67,99 @@ private val ClassicLightScheme = lightColorScheme(
     onError = Color(0xFFFFFFFF)
 )
 
-private val DarkScheme = darkColorScheme(
-    primary = Color(0xFF54C08A),
-    onPrimary = Color(0xFF003820),
-    primaryContainer = Color(0xFF145235),
-    onPrimaryContainer = Color(0xFFD6EFE1),
-    secondary = Color(0xFFE0B450),
-    onSecondary = Color(0xFF3A2800),
-    secondaryContainer = Color(0xFF594008),
-    onSecondaryContainer = Color(0xFFF9E9C2),
-    background = Color(0xFF121619),
-    onBackground = Color(0xFFE8EEF2),
-    surface = Color(0xFF1A2025),
-    onSurface = Color(0xFFE8EEF2),
-    surfaceVariant = Color(0xFF232B32),
-    onSurfaceVariant = Color(0xFFB5C0C9),
-    outline = Color(0xFF3A454F),
+private fun buildDarkScheme(
+    primary: Color,
+    onPrimary: Color,
+    primaryContainer: Color,
+    onPrimaryContainer: Color,
+    background: Color,
+    surface: Color,
+    surfaceVariant: Color,
+    outline: Color
+): ColorScheme = darkColorScheme(
+    primary = primary,
+    onPrimary = onPrimary,
+    primaryContainer = primaryContainer,
+    onPrimaryContainer = onPrimaryContainer,
+    secondary = primary,
+    onSecondary = onPrimary,
+    secondaryContainer = primaryContainer,
+    onSecondaryContainer = onPrimaryContainer,
+    background = background,
+    onBackground = Color(0xFFF0F4F8),
+    surface = surface,
+    onSurface = Color(0xFFF0F4F8),
+    surfaceVariant = surfaceVariant,
+    onSurfaceVariant = Color(0xFFB8C2CC),
+    outline = outline,
     error = Color(0xFFFFB4AB),
     onError = Color(0xFF690005)
 )
 
-private val AmoledScheme = darkColorScheme(
+private val DarkBlueScheme = buildDarkScheme(
+    primary = Color(0xFF3B9DF8),
+    onPrimary = Color(0xFF002D54),
+    primaryContainer = Color(0xFF10385C),
+    onPrimaryContainer = Color(0xFFD0E7FF),
+    background = Color(0xFF0B1420),
+    surface = Color(0xFF121E2E),
+    surfaceVariant = Color(0xFF1A2A40),
+    outline = Color(0xFF334C6B)
+)
+
+private val AmoledScheme = buildDarkScheme(
     primary = Color(0xFF5ED498),
     onPrimary = Color(0xFF003820),
     primaryContainer = Color(0xFF0F3D28),
     onPrimaryContainer = Color(0xFFD6EFE1),
-    secondary = Color(0xFFE8BE5A),
-    onSecondary = Color(0xFF3A2800),
-    secondaryContainer = Color(0xFF4A3506),
-    onSecondaryContainer = Color(0xFFF9E9C2),
     background = Color(0xFF000000),
-    onBackground = Color(0xFFF2F5F7),
     surface = Color(0xFF0B0E11),
-    onSurface = Color(0xFFF2F5F7),
     surfaceVariant = Color(0xFF151B20),
-    onSurfaceVariant = Color(0xFFB9C4CD),
-    outline = Color(0xFF2C353D),
-    error = Color(0xFFFFB4AB),
-    onError = Color(0xFF690005)
+    outline = Color(0xFF34424E)
+)
+
+private val GraphiteScheme = buildDarkScheme(
+    primary = Color(0xFF8AA4B5),
+    onPrimary = Color(0xFF16242D),
+    primaryContainer = Color(0xFF283742),
+    onPrimaryContainer = Color(0xFFDCE8F0),
+    background = Color(0xFF14181B),
+    surface = Color(0xFF1C2126),
+    surfaceVariant = Color(0xFF262D34),
+    outline = Color(0xFF42505D)
+)
+
+private val EmeraldScheme = buildDarkScheme(
+    primary = Color(0xFF2DD493),
+    onPrimary = Color(0xFF003822),
+    primaryContainer = Color(0xFF10402D),
+    onPrimaryContainer = Color(0xFFC8F7E3),
+    background = Color(0xFF0B1612),
+    surface = Color(0xFF12211B),
+    surfaceVariant = Color(0xFF1B3027),
+    outline = Color(0xFF325949)
+)
+
+private val DeepPurpleScheme = buildDarkScheme(
+    primary = Color(0xFF9C72FF),
+    onPrimary = Color(0xFF24005C),
+    primaryContainer = Color(0xFF321E5E),
+    onPrimaryContainer = Color(0xFFE7DCFF),
+    background = Color(0xFF120C21),
+    surface = Color(0xFF1B132E),
+    surfaceVariant = Color(0xFF261C3F),
+    outline = Color(0xFF4A3B70)
+)
+
+private val DarkAmberScheme = buildDarkScheme(
+    primary = Color(0xFFF5A623),
+    onPrimary = Color(0xFF3B2400),
+    primaryContainer = Color(0xFF4E330B),
+    onPrimaryContainer = Color(0xFFFFE5B8),
+    background = Color(0xFF181209),
+    surface = Color(0xFF221A0E),
+    surfaceVariant = Color(0xFF2E2414),
+    outline = Color(0xFF5A4627)
 )
 
 private val ClassicLightScorecard = ScorecardColors(
@@ -144,42 +181,112 @@ private val ClassicLightScorecard = ScorecardColors(
     dominoPip = Color(0xFF171C20)
 )
 
-private val DarkScorecard = ScorecardColors(
-    paperBackground = Color(0xFF121619),
-    cellBackground = Color(0xFF1A2025),
-    headerBackground = Color(0xFF21282F),
-    subTotalBackground = Color(0xFF252E36),
-    gameTotalBackground = Color(0xFF1E3229),
-    activeRoundBackground = Color(0xFF332C16),
-    leaderCellBackground = Color(0xFF18382A),
-    leaderAccent = Color(0xFF54C08A),
-    gridBorder = Color(0xFF42505D),
-    columnDivider = Color(0xFF728A9E),
-    totalBorder = Color(0xFF9EB3C4),
-    primaryText = Color(0xFFEAF0F4),
-    secondaryText = Color(0xFFB0BCC6),
+private fun buildDarkScorecard(
+    bg: Color,
+    cell: Color,
+    header: Color,
+    gameTotal: Color,
+    activeRound: Color,
+    leaderCell: Color,
+    leaderAccent: Color,
+    gridBorder: Color,
+    columnDivider: Color,
+    totalBorder: Color
+): ScorecardColors = ScorecardColors(
+    paperBackground = bg,
+    cellBackground = cell,
+    headerBackground = header,
+    subTotalBackground = header,
+    gameTotalBackground = gameTotal,
+    activeRoundBackground = activeRound,
+    leaderCellBackground = leaderCell,
+    leaderAccent = leaderAccent,
+    gridBorder = gridBorder,
+    columnDivider = columnDivider,
+    totalBorder = totalBorder,
+    primaryText = Color(0xFFF0F4F8),
+    secondaryText = Color(0xFFB4C0CC),
     dominoFace = Color(0xFFF4F1EA),
     dominoBorder = Color(0xFF4D5963),
-    dominoPip = Color(0xFF181C20)
+    dominoPip = Color(0xFF14181C)
 )
 
-private val AmoledScorecard = ScorecardColors(
-    paperBackground = Color(0xFF000000),
-    cellBackground = Color(0xFF07090B),
-    headerBackground = Color(0xFF10151A),
-    subTotalBackground = Color(0xFF141A20),
-    gameTotalBackground = Color(0xFF0E241A),
-    activeRoundBackground = Color(0xFF26200D),
-    leaderCellBackground = Color(0xFF0C2B1D),
+private val DarkBlueScorecard = buildDarkScorecard(
+    bg = Color(0xFF0B1420),
+    cell = Color(0xFF101B2B),
+    header = Color(0xFF17263B),
+    gameTotal = Color(0xFF12304E),
+    activeRound = Color(0xFF1B2D45),
+    leaderCell = Color(0xFF10385C),
+    leaderAccent = Color(0xFF3B9DF8),
+    gridBorder = Color(0xFF2D4360),
+    columnDivider = Color(0xFF5A82B0),
+    totalBorder = Color(0xFF8AB4E0)
+)
+
+private val AmoledScorecard = buildDarkScorecard(
+    bg = Color(0xFF000000),
+    cell = Color(0xFF07090B),
+    header = Color(0xFF10151A),
+    gameTotal = Color(0xFF0E241A),
+    activeRound = Color(0xFF26200D),
+    leaderCell = Color(0xFF0C2B1D),
     leaderAccent = Color(0xFF5ED498),
     gridBorder = Color(0xFF35424E),
     columnDivider = Color(0xFF667E92),
-    totalBorder = Color(0xFF92A8BA),
-    primaryText = Color(0xFFF5F8FA),
-    secondaryText = Color(0xFFB4C0CA),
-    dominoFace = Color(0xFFF4F1EA),
-    dominoBorder = Color(0xFF47525C),
-    dominoPip = Color(0xFF14181C)
+    totalBorder = Color(0xFF92A8BA)
+)
+
+private val GraphiteScorecard = buildDarkScorecard(
+    bg = Color(0xFF14181B),
+    cell = Color(0xFF1B2025),
+    header = Color(0xFF232A31),
+    gameTotal = Color(0xFF25323B),
+    activeRound = Color(0xFF2B3137),
+    leaderCell = Color(0xFF213644),
+    leaderAccent = Color(0xFF8AA4B5),
+    gridBorder = Color(0xFF42505D),
+    columnDivider = Color(0xFF728A9E),
+    totalBorder = Color(0xFF9EB3C4)
+)
+
+private val EmeraldScorecard = buildDarkScorecard(
+    bg = Color(0xFF0B1612),
+    cell = Color(0xFF101F19),
+    header = Color(0xFF182C24),
+    gameTotal = Color(0xFF113527),
+    activeRound = Color(0xFF1D352B),
+    leaderCell = Color(0xFF10402D),
+    leaderAccent = Color(0xFF2DD493),
+    gridBorder = Color(0xFF2D5142),
+    columnDivider = Color(0xFF55937A),
+    totalBorder = Color(0xFF82C4A9)
+)
+
+private val DeepPurpleScorecard = buildDarkScorecard(
+    bg = Color(0xFF120C21),
+    cell = Color(0xFF19122B),
+    header = Color(0xFF23193C),
+    gameTotal = Color(0xFF2A1C4D),
+    activeRound = Color(0xFF2D2247),
+    leaderCell = Color(0xFF321E5E),
+    leaderAccent = Color(0xFF9C72FF),
+    gridBorder = Color(0xFF413266),
+    columnDivider = Color(0xFF7862B3),
+    totalBorder = Color(0xFFA893DE)
+)
+
+private val DarkAmberScorecard = buildDarkScorecard(
+    bg = Color(0xFF181209),
+    cell = Color(0xFF21190D),
+    header = Color(0xFF2B2111),
+    gameTotal = Color(0xFF3B2A10),
+    activeRound = Color(0xFF3D2E14),
+    leaderCell = Color(0xFF4E330B),
+    leaderAccent = Color(0xFFF5A623),
+    gridBorder = Color(0xFF514024),
+    columnDivider = Color(0xFF967540),
+    totalBorder = Color(0xFFC8A366)
 )
 
 private val SomaTremTypography = Typography(
@@ -222,21 +329,30 @@ fun SomaTremTheme(
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
-    val isLight = themeMode == AppThemeMode.CLASSIC_LIGHT
+    val isLight = themeMode.isLight
 
     val colorScheme = when {
         useDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             if (isLight) dynamicLightColorScheme(context) else dynamicDarkColorScheme(context)
         }
         themeMode == AppThemeMode.CLASSIC_LIGHT -> ClassicLightScheme
-        themeMode == AppThemeMode.DARK -> DarkScheme
-        else -> AmoledScheme
+        themeMode == AppThemeMode.DARK_BLUE -> DarkBlueScheme
+        themeMode == AppThemeMode.AMOLED -> AmoledScheme
+        themeMode == AppThemeMode.GRAPHITE -> GraphiteScheme
+        themeMode == AppThemeMode.EMERALD -> EmeraldScheme
+        themeMode == AppThemeMode.DEEP_PURPLE -> DeepPurpleScheme
+        themeMode == AppThemeMode.DARK_AMBER -> DarkAmberScheme
+        else -> ClassicLightScheme
     }
 
     val scorecardColors = when (themeMode) {
         AppThemeMode.CLASSIC_LIGHT -> ClassicLightScorecard
-        AppThemeMode.DARK -> DarkScorecard
+        AppThemeMode.DARK_BLUE -> DarkBlueScorecard
         AppThemeMode.AMOLED -> AmoledScorecard
+        AppThemeMode.GRAPHITE -> GraphiteScorecard
+        AppThemeMode.EMERALD -> EmeraldScorecard
+        AppThemeMode.DEEP_PURPLE -> DeepPurpleScorecard
+        AppThemeMode.DARK_AMBER -> DarkAmberScorecard
     }
 
     val view = LocalView.current

@@ -108,7 +108,10 @@ fun ThemePickerDialog(
         onDismissRequest = onDismiss,
         title = { Text(s.chooseTheme, fontWeight = FontWeight.Bold) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState())
+            ) {
                 AppThemeMode.entries.forEach { mode ->
                     val selected = mode == currentTheme
                     Surface(
@@ -123,24 +126,32 @@ fun ThemePickerDialog(
                             .clickable { onSelect(mode) }
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(
-                                imageVector = if (selected) {
-                                    Icons.Rounded.RadioButtonChecked
-                                } else {
-                                    Icons.Rounded.RadioButtonUnchecked
-                                },
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary
-                            )
+                            Canvas(modifier = Modifier.size(20.dp)) {
+                                drawCircle(color = Color(mode.swatchColorArgb))
+                                drawCircle(
+                                    color = if (selected) Color.White else Color.Gray.copy(alpha = 0.65f),
+                                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = if (selected) 3f else 2f)
+                                )
+                            }
                             Spacer(modifier = Modifier.width(12.dp))
                             Text(
                                 text = mode.displayName,
                                 style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f)
                             )
+                            if (selected) {
+                                Icon(
+                                    imageVector = Icons.Rounded.RadioButtonChecked,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
                     }
                 }

@@ -1,16 +1,18 @@
 package com.somatrem.app.ui.components
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -28,11 +30,12 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -264,15 +267,18 @@ private val manualCards = listOf(
     )
 )
 
+/**
+ * Manual completo em tela cheia (evita o fechamento acidental ao rolar para baixo
+ * que ocorre dentro de ModalBottomSheet).
+ */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun QuickManualBottomSheet(onDismiss: () -> Unit) {
     val s = LocalAppStrings.current
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    // Ordem solicitada: Buscar (início), Início, Compra, Travamentos, Fim, FAQ
     val tabs = listOf("Buscar", "Início", "Compra", "Travamentos", "Fim", "FAQ")
     var selectedTab by rememberSaveable { mutableIntStateOf(1) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
+    val scrollState = rememberScrollState()
 
     val quickSuggestions = listOf("duplo", "comprar", "público", "horário", "pontos", "rodadas")
 
@@ -291,154 +297,177 @@ fun QuickManualBottomSheet(onDismiss: () -> Unit) {
         }
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .widthIn(max = 600.dp)
-                .align(Alignment.CenterHorizontally)
-                .navigationBarsPadding()
-                .imePadding()
-                .padding(horizontal = 20.dp, vertical = 8.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.MenuBook,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary
-                )
-                Spacer(modifier = Modifier.width(10.dp))
-                Column {
-                    Text(
-                        text = s.manualTitle,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = s.manualSubtitle,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                tabs.forEachIndexed { index, label ->
-                    FilterChip(
-                        selected = selectedTab == index,
-                        onClick = { selectedTab = index },
-                        leadingIcon = if (index == 0) {
-                            {
-                                Icon(
-                                    imageVector = Icons.Rounded.Search,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                        } else null,
-                        label = { Text(label) }
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            if (selectedTab == 0) {
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    placeholder = { Text("Buscar por palavra, frase ou assunto...") },
-                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                    trailingIcon = {
-                        if (searchQuery.isNotEmpty()) {
-                            IconButton(onClick = { searchQuery = "" }) {
-                                Icon(Icons.Rounded.Close, contentDescription = "Limpar")
-                            }
-                        }
-                    },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-            }
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f, fill = false)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                if (selectedTab == 0) {
-                    if (searchQuery.isBlank()) {
-                        Text(
-                            text = "Sugestões rápidas:",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+    Scaffold(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .safeDrawingPadding()
+            .imePadding(),
+        topBar = {
+            TopAppBar(
+                title = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.MenuBook,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
                         )
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            quickSuggestions.forEach { term ->
-                                AssistChip(
-                                    onClick = { searchQuery = term },
-                                    label = { Text(term) }
-                                )
-                            }
-                        }
-                        ManualSectionCard(
-                            title = "Dica de busca",
-                            bullets = listOf(
-                                "Digite qualquer palavra, frase ou assunto (ex.: \"duplo aberto\", \"quantas peças\", \"sentido horário\") para filtrar as regras e o FAQ na hora."
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column {
+                            Text(
+                                text = s.manualTitle,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
                             )
-                        )
-                    } else if (searchResults.isEmpty()) {
-                        ManualSectionCard(
-                            title = "Nenhum resultado encontrado",
-                            bullets = listOf(
-                                "Tente outra palavra-chave mais curta, como: duplo, compra, público, pontos, horário ou rodadas."
+                            Text(
+                                text = s.manualSubtitle,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                        )
-                    } else {
-                        Text(
-                            text = "${searchResults.size} resultado(s) encontrado(s)",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        searchResults.forEach { card ->
-                            ManualSectionCard(title = card.title, bullets = card.bullets)
                         }
                     }
-                } else {
-                    manualCards
-                        .filter { it.tabIndex == selectedTab }
-                        .forEach { card ->
-                            ManualSectionCard(title = card.title, bullets = card.bullets)
-                        }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            Button(
-                onClick = onDismiss,
-                modifier = Modifier.fillMaxWidth()
+                },
+                actions = {
+                    IconButton(onClick = onDismiss) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = s.closeManual
+                        )
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                    titleContentColor = MaterialTheme.colorScheme.onBackground
+                )
+            )
+        }
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .widthIn(max = 600.dp)
+                    .padding(horizontal = 20.dp)
             ) {
-                Text(s.closeManual)
-            }
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    tabs.forEachIndexed { index, label ->
+                        FilterChip(
+                            selected = selectedTab == index,
+                            onClick = { selectedTab = index },
+                            leadingIcon = if (index == 0) {
+                                {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Search,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            } else null,
+                            label = { Text(label) }
+                        )
+                    }
+                }
 
-            Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(10.dp))
+
+                if (selectedTab == 0) {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        placeholder = { Text("Buscar por palavra, frase ou assunto...") },
+                        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                        trailingIcon = {
+                            if (searchQuery.isNotEmpty()) {
+                                IconButton(onClick = { searchQuery = "" }) {
+                                    Icon(Icons.Rounded.Close, contentDescription = "Limpar")
+                                }
+                            }
+                        },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                }
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .verticalScroll(scrollState),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (selectedTab == 0) {
+                        if (searchQuery.isBlank()) {
+                            Text(
+                                text = "Sugestões rápidas:",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                quickSuggestions.forEach { term ->
+                                    AssistChip(
+                                        onClick = { searchQuery = term },
+                                        label = { Text(term) }
+                                    )
+                                }
+                            }
+                            ManualSectionCard(
+                                title = "Dica de busca",
+                                bullets = listOf(
+                                    "Digite qualquer palavra, frase ou assunto (ex.: \"duplo aberto\", \"quantas peças\", \"sentido horário\") para filtrar as regras e o FAQ na hora."
+                                )
+                            )
+                        } else if (searchResults.isEmpty()) {
+                            ManualSectionCard(
+                                title = "Nenhum resultado encontrado",
+                                bullets = listOf(
+                                    "Tente outra palavra-chave mais curta, como: duplo, compra, público, pontos, horário ou rodadas."
+                                )
+                            )
+                        } else {
+                            Text(
+                                text = "${searchResults.size} resultado(s) encontrado(s)",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            searchResults.forEach { card ->
+                                ManualSectionCard(title = card.title, bullets = card.bullets)
+                            }
+                        }
+                    } else {
+                        manualCards
+                            .filter { it.tabIndex == selectedTab }
+                            .forEach { card ->
+                                ManualSectionCard(title = card.title, bullets = card.bullets)
+                            }
+                    }
+                    Spacer(modifier = Modifier.height(12.dp))
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Button(
+                    onClick = onDismiss,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(s.closeManual)
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+            }
         }
     }
 }

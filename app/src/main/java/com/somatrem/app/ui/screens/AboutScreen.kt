@@ -4,6 +4,8 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -12,13 +14,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Code
@@ -30,15 +33,18 @@ import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -63,6 +69,46 @@ private const val RELEASES_URL = "https://github.com/amsi72/SomaTrem/releases"
 private const val PRIVACY_URL = "https://github.com/amsi72/SomaTrem/blob/main/PRIVACY.md"
 private const val CONTACT_EMAIL = "amsi72@111072.xyz"
 
+private data class OtherAppItem(
+    val name: String,
+    val description: String,
+    val iconRes: Int,
+    val downloadUrl: String
+)
+
+private val otherAmsi72Apps = listOf(
+    OtherAppItem(
+        name = "CalcFloat",
+        description = "Calculadora flutuante com temas e fita de cálculos",
+        iconRes = R.drawable.ic_other_app_calcfloat,
+        downloadUrl = "https://github.com/amsi72/CalcFloat/releases/latest"
+    ),
+    OtherAppItem(
+        name = "ClipFloat",
+        description = "Área de transferência flutuante via Configurações Rápidas",
+        iconRes = R.drawable.ic_other_app_clipfloat,
+        downloadUrl = "https://github.com/amsi72/ClipFloat/releases/latest"
+    ),
+    OtherAppItem(
+        name = "WiFiDB",
+        description = "Cofre offline seguro de redes e senhas Wi-Fi",
+        iconRes = R.drawable.ic_other_app_wifidb,
+        downloadUrl = "https://github.com/amsi72/WiFiDB/releases/latest"
+    ),
+    OtherAppItem(
+        name = "NotchKey",
+        description = "Atalhos e gestos rápidos no recorte da câmera",
+        iconRes = R.drawable.ic_other_app_notchkey,
+        downloadUrl = "https://github.com/amsi72/NotchKey/releases/latest"
+    ),
+    OtherAppItem(
+        name = "TraceX",
+        description = "Suíte de diagnóstico de rede e utilitários",
+        iconRes = R.drawable.ic_other_app_tracex,
+        downloadUrl = "https://github.com/amsi72/TraceX/releases/latest"
+    )
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AboutScreen(
@@ -82,8 +128,8 @@ fun AboutScreen(
     Scaffold(
         modifier = Modifier
             .fillMaxSize()
-            .statusBarsPadding()
-            .navigationBarsPadding(),
+            .background(MaterialTheme.colorScheme.background)
+            .safeDrawingPadding(),
         topBar = {
             TopAppBar(
                 title = { Text(s.aboutTitle, fontWeight = FontWeight.Bold) },
@@ -91,7 +137,11 @@ fun AboutScreen(
                     IconButton(onClick = onClose) {
                         Icon(imageVector = Icons.Rounded.Close, contentDescription = s.close)
                     }
-                }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                    titleContentColor = MaterialTheme.colorScheme.onBackground
+                )
             )
         }
     ) { innerPadding ->
@@ -248,6 +298,79 @@ fun AboutScreen(
                             .fillMaxWidth()
                             .padding(bottom = 12.dp)
                     )
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // Seção "Conheça meus outros apps"
+                Text(
+                    text = "Conheça meus outros apps",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 10.dp)
+                )
+
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    otherAmsi72Apps.forEach { app ->
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .border(
+                                    width = 1.dp,
+                                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
+                                    shape = RoundedCornerShape(14.dp)
+                                )
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Image(
+                                    painter = painterResource(app.iconRes),
+                                    contentDescription = app.name,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(46.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                )
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = app.name,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = app.description,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Button(
+                                    onClick = {
+                                        runCatching {
+                                            context.startActivity(
+                                                Intent(Intent.ACTION_VIEW, Uri.parse(app.downloadUrl))
+                                            )
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(20.dp)
+                                ) {
+                                    Text("Baixar")
+                                }
+                            }
+                        }
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(28.dp))
