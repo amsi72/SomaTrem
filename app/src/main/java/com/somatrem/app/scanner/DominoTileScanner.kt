@@ -3,9 +3,9 @@ package com.somatrem.app.scanner
 import android.graphics.Bitmap
 
 enum class ScanEngineMode(val label: String, val storageKey: String) {
-    GEMINI_AI("IA (Gemini)", "gemini_ai"),
-    TILE_SEGMENTED("Offline (Pedras)", "tile_segmented"),
-    TFLITE_LOCAL("TFLite (Modelo)", "tflite_local");
+    TILE_SEGMENTED("Pedras", "tile_segmented"),
+    GLOBAL_CONTRAST("Alto Contraste", "global_contrast"),
+    TFLITE_LOCAL("TFLite", "tflite_local");
 
     companion object {
         fun fromStorageKey(key: String?): ScanEngineMode {
@@ -30,13 +30,12 @@ data class DominoScanResult(
     val isLowConfidence: Boolean = confidence < 0.55f,
     val annotatedBitmap: Bitmap? = null,
     val tileBreakdown: List<DetectedTileSummary> = emptyList(),
-    val needsApiKey: Boolean = false,
     val needsModelFile: Boolean = false,
     val engineUsed: ScanEngineMode = ScanEngineMode.TILE_SEGMENTED
 )
 
 /**
- * Interface desacoplada para contagem de pontos de pedras de dominó a partir de uma foto.
+ * Interface desacoplada para contagem local/offline de pontos de pedras de dominó.
  */
 interface DominoTileScanner {
     suspend fun scan(bitmap: Bitmap): DominoScanResult

@@ -81,6 +81,7 @@ class MainActivity : ComponentActivity() {
             repository = container.gameRepository,
             themePreferences = container.themePreferences,
             tileSegmentedScanner = container.tileSegmentedScanner,
+            globalContrastScanner = container.globalContrastScanner,
             tfLiteScanner = container.tfLiteDominoScanner
         )
     }
@@ -129,22 +130,16 @@ private fun SomaTremRoot(viewModel: MainViewModel) {
     var showSupportScreen by rememberSaveable { mutableStateOf(false) }
     var showOverflowMenu by rememberSaveable { mutableStateOf(false) }
 
-    val doubleZeroWorth50 by viewModel.doubleZeroWorth50.collectAsStateWithLifecycle()
-
     val activeCameraTarget = cameraTarget
     if (activeCameraTarget != null) {
         CameraScannerScreen(
             target = activeCameraTarget,
             selectedMode = uiState.scanEngineMode,
-            geminiApiKey = uiState.geminiApiKey,
-            doubleZeroWorth50 = doubleZeroWorth50,
             hasTfLiteModel = viewModel.hasTfLiteModel(),
             isScanning = isScanning,
             scanResult = lastScanResult,
             capturedBitmap = lastCapturedBitmap,
             onSelectMode = viewModel::setScanEngineMode,
-            onSaveApiKey = viewModel::setGeminiApiKey,
-            onToggleDoubleZero50 = viewModel::setDoubleZeroWorth50,
             onImportTfLiteModel = { uri ->
                 viewModel.importTfLiteModel(uri) { ok ->
                     Toast.makeText(

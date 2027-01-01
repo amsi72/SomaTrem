@@ -132,7 +132,7 @@ class TileSegmentedDominoScanner(
                 detectedTileValues = emptyList(),
                 totalPoints = 0,
                 confidence = 0f,
-                message = "Não foi possível segmentar as pedras. Tente IA (Gemini) ou ajuste manualmente.",
+                message = "Não foi possível segmentar as pedras. Tente Alto Contraste ou ajuste manualmente.",
                 isLowConfidence = true,
                 engineUsed = ScanEngineMode.TILE_SEGMENTED
             )

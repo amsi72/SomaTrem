@@ -5,6 +5,7 @@ import com.somatrem.app.data.local.SomaTremDatabase
 import com.somatrem.app.data.repository.GameRepository
 import com.somatrem.app.data.repository.ThemePreferences
 import com.somatrem.app.scanner.DominoTileScanner
+import com.somatrem.app.scanner.LocalPipDominoScanner
 import com.somatrem.app.scanner.TfLiteDominoScanner
 import com.somatrem.app.scanner.TileSegmentedDominoScanner
 
@@ -28,12 +29,13 @@ class AppContainer(application: Application) {
         TileSegmentedDominoScanner()
     }
 
+    val globalContrastScanner: DominoTileScanner by lazy {
+        LocalPipDominoScanner()
+    }
+
     val tfLiteDominoScanner: TfLiteDominoScanner by lazy {
         TfLiteDominoScanner(application)
     }
-
-    val dominoTileScanner: DominoTileScanner
-        get() = tileSegmentedScanner
 }
 
 class SomaTremApp : Application() {

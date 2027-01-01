@@ -48,7 +48,7 @@ class TfLiteDominoScanner(private val context: Context) : DominoTileScanner {
                 detectedTileValues = emptyList(),
                 totalPoints = 0,
                 confidence = 0f,
-                message = "Nenhum modelo .tflite importado ainda. Importe um modelo ou use IA (Gemini) / Offline (Pedras).",
+                message = "Nenhum modelo .tflite importado ainda. Importe um modelo ou use Pedras / Alto Contraste.",
                 isLowConfidence = true,
                 needsModelFile = true,
                 engineUsed = ScanEngineMode.TFLITE_LOCAL
