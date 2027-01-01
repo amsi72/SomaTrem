@@ -233,7 +233,7 @@ class MainViewModel(
         }
     }
 
-    fun hasTfLiteModel(): Boolean = tfLiteScanner.hasImportedModel()
+    fun hasTfLiteModel(): Boolean = tfLiteScanner.hasAnyModel()
 
     fun importTfLiteModel(uri: Uri, onResult: (Boolean) -> Unit) {
         viewModelScope.launch {

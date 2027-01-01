@@ -15,13 +15,17 @@ android {
         applicationId = "com.somatrem.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 9
-        versionName = "1.8"
+        versionCode = 10
+        versionName = "1.9"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
             useSupportLibrary = true
         }
+    }
+
+    androidResources {
+        noCompress += "tflite"
     }
 
     val keystoreFilePath = System.getenv("KEYSTORE_FILE")
@@ -118,6 +122,7 @@ dependencies {
     implementation(libs.androidx.camera.lifecycle)
     implementation(libs.androidx.camera.view)
     implementation(libs.androidx.exifinterface)
+    implementation(libs.tensorflow.lite)
 
     testImplementation(libs.junit)
 }
