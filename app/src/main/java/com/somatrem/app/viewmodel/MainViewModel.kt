@@ -2,6 +2,7 @@ package com.somatrem.app.viewmodel
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -18,6 +19,9 @@ import com.somatrem.app.data.repository.GameRepository
 import com.somatrem.app.data.repository.ThemePreferences
 import com.somatrem.app.scanner.DominoScanResult
 import com.somatrem.app.scanner.DominoTileScanner
+import com.somatrem.app.scanner.GeminiVisionDominoScanner
+import com.somatrem.app.scanner.ScanEngineMode
+import com.somatrem.app.scanner.TfLiteDominoScanner
 import com.somatrem.app.updater.ReleaseInfo
 import com.somatrem.app.updater.UpdateChecker
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -41,6 +45,8 @@ data class MainUiState(
     val themeMode: AppThemeMode = AppThemeMode.CLASSIC_LIGHT,
     val language: AppLanguage = AppLanguage.PT,
     val autoUpdateEnabled: Boolean = true,
+    val scanEngineMode: ScanEngineMode = ScanEngineMode.TILE_SEGMENTED,
+    val geminiApiKey: String = "",
     val canAddPlayer: Boolean = false,
     val canRemovePlayer: Boolean = false
 )
@@ -55,7 +61,8 @@ data class CameraTarget(
 class MainViewModel(
     private val repository: GameRepository,
     private val themePreferences: ThemePreferences,
-    private val scanner: DominoTileScanner
+    private val tileSegmentedScanner: DominoTileScanner,
+    private val tfLiteScanner: TfLiteDominoScanner
 ) : ViewModel() {
 
     private val _podiumDismissedForGameId = MutableStateFlow<Long?>(null)
@@ -73,6 +80,9 @@ class MainViewModel(
     private val _lastCapturedBitmap = MutableStateFlow<Bitmap?>(null)
     val lastCapturedBitmap: StateFlow<Bitmap?> = _lastCapturedBitmap.asStateFlow()
 
+    private val _doubleZeroWorth50 = MutableStateFlow(false)
+    val doubleZeroWorth50: StateFlow<Boolean> = _doubleZeroWorth50.asStateFlow()
+
     private val _availableRelease = MutableStateFlow<ReleaseInfo?>(null)
     val availableRelease: StateFlow<ReleaseInfo?> = _availableRelease.asStateFlow()
 
@@ -86,6 +96,7 @@ class MainViewModel(
     val updateProgress: StateFlow<Float> = _updateProgress.asStateFlow()
 
     private var didAutoCheckOnLaunch = false
+    private var lastDarkTheme: AppThemeMode = AppThemeMode.GRAPHITE
     private val playersRaw = mutableMapOf<Long, PlayerEntity>()
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -106,14 +117,19 @@ class MainViewModel(
         activeGameFlow,
         themePreferences.themeMode,
         themePreferences.language,
-        themePreferences.autoUpdateEnabled
-    ) { (game, playerEntities, scoreEntities), themeMode, language, autoUpdateEnabled ->
+        themePreferences.autoUpdateEnabled,
+        combine(themePreferences.scanEngineMode, themePreferences.geminiApiKey) { mode, key -> mode to key }
+    ) { (game, playerEntities, scoreEntities), themeMode, language, autoUpdateEnabled, scanPrefs ->
+        val (scanMode, apiKey) = scanPrefs
+        if (!themeMode.isLight) lastDarkTheme = themeMode
         if (game == null) {
             MainUiState(
                 isLoading = true,
                 themeMode = themeMode,
                 language = language,
-                autoUpdateEnabled = autoUpdateEnabled
+                autoUpdateEnabled = autoUpdateEnabled,
+                scanEngineMode = scanMode,
+                geminiApiKey = apiKey
             )
         } else {
             playersRaw.clear()
@@ -151,6 +167,8 @@ class MainViewModel(
                 themeMode = themeMode,
                 language = language,
                 autoUpdateEnabled = autoUpdateEnabled,
+                scanEngineMode = scanMode,
+                geminiApiKey = apiKey,
                 canAddPlayer = playerEntities.size < GameConstants.MAX_PLAYERS,
                 canRemovePlayer = playerEntities.size > GameConstants.MIN_PLAYERS
             )
@@ -184,8 +202,6 @@ class MainViewModel(
         }
     }
 
-    private var lastDarkTheme: AppThemeMode = AppThemeMode.GRAPHITE
-
     fun setThemeMode(mode: AppThemeMode) {
         if (!mode.isLight) lastDarkTheme = mode
         viewModelScope.launch {
@@ -211,6 +227,45 @@ class MainViewModel(
     fun setAutoUpdateEnabled(enabled: Boolean) {
         viewModelScope.launch {
             themePreferences.setAutoUpdateEnabled(enabled)
+        }
+    }
+
+    fun setScanEngineMode(mode: ScanEngineMode) {
+        viewModelScope.launch {
+            themePreferences.setScanEngineMode(mode)
+            val existing = _lastCapturedBitmap.value
+            if (existing != null) {
+                runScanner(existing, mode)
+            }
+        }
+    }
+
+    fun setGeminiApiKey(key: String) {
+        viewModelScope.launch {
+            themePreferences.setGeminiApiKey(key)
+            val existing = _lastCapturedBitmap.value
+            if (existing != null && uiState.value.scanEngineMode == ScanEngineMode.GEMINI_AI) {
+                runScanner(existing, ScanEngineMode.GEMINI_AI, keyOverride = key.trim())
+            }
+        }
+    }
+
+    fun setDoubleZeroWorth50(worth50: Boolean) {
+        _doubleZeroWorth50.value = worth50
+    }
+
+    fun hasTfLiteModel(): Boolean = tfLiteScanner.hasImportedModel()
+
+    fun importTfLiteModel(uri: Uri, onResult: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            val ok = tfLiteScanner.importModelFromUri(uri)
+            onResult(ok)
+            if (ok) {
+                val existing = _lastCapturedBitmap.value
+                if (existing != null && uiState.value.scanEngineMode == ScanEngineMode.TFLITE_LOCAL) {
+                    runScanner(existing, ScanEngineMode.TFLITE_LOCAL)
+                }
+            }
         }
     }
 
@@ -345,9 +400,25 @@ class MainViewModel(
 
     fun processCapturedPhoto(bitmap: Bitmap) {
         _lastCapturedBitmap.value = bitmap
+        runScanner(bitmap, uiState.value.scanEngineMode)
+    }
+
+    private fun runScanner(
+        bitmap: Bitmap,
+        mode: ScanEngineMode,
+        keyOverride: String? = null
+    ) {
         _isScanning.value = true
         viewModelScope.launch {
-            val result = scanner.scan(bitmap)
+            val activeScanner: DominoTileScanner = when (mode) {
+                ScanEngineMode.GEMINI_AI -> GeminiVisionDominoScanner(
+                    apiKeyProvider = { keyOverride ?: uiState.value.geminiApiKey },
+                    doubleZeroWorth50 = _doubleZeroWorth50.value
+                )
+                ScanEngineMode.TILE_SEGMENTED -> tileSegmentedScanner
+                ScanEngineMode.TFLITE_LOCAL -> tfLiteScanner
+            }
+            val result = activeScanner.scan(bitmap)
             _lastScanResult.value = result
             _isScanning.value = false
         }
@@ -363,12 +434,13 @@ class MainViewModel(
 class MainViewModelFactory(
     private val repository: GameRepository,
     private val themePreferences: ThemePreferences,
-    private val scanner: DominoTileScanner
+    private val tileSegmentedScanner: DominoTileScanner,
+    private val tfLiteScanner: TfLiteDominoScanner
 ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
         if (modelClass.isAssignableFrom(MainViewModel::class.java)) {
-            return MainViewModel(repository, themePreferences, scanner) as T
+            return MainViewModel(repository, themePreferences, tileSegmentedScanner, tfLiteScanner) as T
         }
         throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
     }

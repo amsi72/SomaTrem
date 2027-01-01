@@ -80,7 +80,8 @@ class MainActivity : ComponentActivity() {
         MainViewModelFactory(
             repository = container.gameRepository,
             themePreferences = container.themePreferences,
-            scanner = container.dominoTileScanner
+            tileSegmentedScanner = container.tileSegmentedScanner,
+            tfLiteScanner = container.tfLiteDominoScanner
         )
     }
 
@@ -128,13 +129,31 @@ private fun SomaTremRoot(viewModel: MainViewModel) {
     var showSupportScreen by rememberSaveable { mutableStateOf(false) }
     var showOverflowMenu by rememberSaveable { mutableStateOf(false) }
 
+    val doubleZeroWorth50 by viewModel.doubleZeroWorth50.collectAsStateWithLifecycle()
+
     val activeCameraTarget = cameraTarget
     if (activeCameraTarget != null) {
         CameraScannerScreen(
             target = activeCameraTarget,
+            selectedMode = uiState.scanEngineMode,
+            geminiApiKey = uiState.geminiApiKey,
+            doubleZeroWorth50 = doubleZeroWorth50,
+            hasTfLiteModel = viewModel.hasTfLiteModel(),
             isScanning = isScanning,
             scanResult = lastScanResult,
             capturedBitmap = lastCapturedBitmap,
+            onSelectMode = viewModel::setScanEngineMode,
+            onSaveApiKey = viewModel::setGeminiApiKey,
+            onToggleDoubleZero50 = viewModel::setDoubleZeroWorth50,
+            onImportTfLiteModel = { uri ->
+                viewModel.importTfLiteModel(uri) { ok ->
+                    Toast.makeText(
+                        context,
+                        if (ok) "Modelo .tflite importado!" else "Falha ao importar modelo.",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            },
             onPhotoCaptured = viewModel::processCapturedPhoto,
             onRetry = viewModel::retryCameraCapture,
             onConfirmScore = viewModel::confirmScannedScore,

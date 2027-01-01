@@ -1,9 +1,12 @@
 package com.somatrem.app.ui.screens
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Matrix
+import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.Camera
@@ -22,6 +25,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -41,23 +46,33 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FlashOff
 import androidx.compose.material.icons.rounded.FlashOn
+import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.UploadFile
+import androidx.compose.material.icons.rounded.ViewModule
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -91,6 +106,7 @@ import com.somatrem.app.data.model.GameConstants
 import com.somatrem.app.data.model.LocalAppStrings
 import com.somatrem.app.data.model.ScoreCalculator
 import com.somatrem.app.scanner.DominoScanResult
+import com.somatrem.app.scanner.ScanEngineMode
 import com.somatrem.app.viewmodel.CameraTarget
 import java.util.Locale
 import java.util.concurrent.Executors
@@ -98,15 +114,25 @@ import java.util.concurrent.Executors
 @Composable
 fun CameraScannerScreen(
     target: CameraTarget,
+    selectedMode: ScanEngineMode,
+    geminiApiKey: String,
+    doubleZeroWorth50: Boolean,
+    hasTfLiteModel: Boolean,
     isScanning: Boolean,
     scanResult: DominoScanResult?,
     capturedBitmap: Bitmap?,
+    onSelectMode: (ScanEngineMode) -> Unit,
+    onSaveApiKey: (String) -> Unit,
+    onToggleDoubleZero50: (Boolean) -> Unit,
+    onImportTfLiteModel: (Uri) -> Unit,
     onPhotoCaptured: (Bitmap) -> Unit,
     onRetry: () -> Unit,
     onConfirmScore: (Int) -> Unit,
     onClose: () -> Unit
 ) {
     val context = LocalContext.current
+    var showApiKeyDialog by rememberSaveable { mutableStateOf(false) }
+
     var hasPermission by remember {
         mutableStateOf(
             ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
@@ -118,6 +144,14 @@ fun CameraScannerScreen(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
         hasPermission = granted
+    }
+
+    val modelPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            onImportTfLiteModel(uri)
+        }
     }
 
     LaunchedEffect(Unit) {
@@ -134,9 +168,15 @@ fun CameraScannerScreen(
             capturedBitmap != null -> {
                 ScanReviewContent(
                     target = target,
+                    selectedMode = selectedMode,
+                    geminiApiKey = geminiApiKey,
+                    hasTfLiteModel = hasTfLiteModel,
                     bitmap = capturedBitmap,
                     isScanning = isScanning,
                     scanResult = scanResult,
+                    onSelectMode = onSelectMode,
+                    onOpenApiKeyDialog = { showApiKeyDialog = true },
+                    onPickTfLiteModel = { modelPickerLauncher.launch(arrayOf("*/*")) },
                     onRetry = onRetry,
                     onConfirmScore = onConfirmScore,
                     onClose = onClose
@@ -151,10 +191,78 @@ fun CameraScannerScreen(
             else -> {
                 CameraPreviewContent(
                     target = target,
+                    selectedMode = selectedMode,
+                    geminiApiKey = geminiApiKey,
+                    hasTfLiteModel = hasTfLiteModel,
+                    onSelectMode = onSelectMode,
+                    onOpenApiKeyDialog = { showApiKeyDialog = true },
+                    onPickTfLiteModel = { modelPickerLauncher.launch(arrayOf("*/*")) },
                     onPhotoCaptured = onPhotoCaptured,
                     onClose = onClose
                 )
             }
+        }
+    }
+
+    if (showApiKeyDialog) {
+        GeminiApiKeyDialog(
+            initialKey = geminiApiKey,
+            doubleZeroWorth50 = doubleZeroWorth50,
+            onToggleDoubleZero50 = onToggleDoubleZero50,
+            onSave = { key ->
+                onSaveApiKey(key)
+                showApiKeyDialog = false
+                Toast.makeText(context, "Chave Gemini salva localmente.", Toast.LENGTH_SHORT).show()
+            },
+            onDismiss = { showApiKeyDialog = false }
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ScanEngineSelectorBar(
+    selectedMode: ScanEngineMode,
+    onSelectMode: (ScanEngineMode) -> Unit,
+    darkBackground: Boolean
+) {
+    val labelColor = if (darkBackground) Color.White else MaterialTheme.colorScheme.onSurface
+    val unselectedBg = if (darkBackground) Color.Black.copy(alpha = 0.55f) else MaterialTheme.colorScheme.surfaceVariant
+
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        ScanEngineMode.entries.forEach { mode ->
+            val selected = mode == selectedMode
+            val icon = when (mode) {
+                ScanEngineMode.GEMINI_AI -> Icons.Rounded.AutoAwesome
+                ScanEngineMode.TILE_SEGMENTED -> Icons.Rounded.ViewModule
+                ScanEngineMode.TFLITE_LOCAL -> Icons.Rounded.Memory
+            }
+            FilterChip(
+                selected = selected,
+                onClick = { onSelectMode(mode) },
+                leadingIcon = {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                },
+                label = {
+                    Text(
+                        text = mode.label,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+                    )
+                },
+                colors = FilterChipDefaults.filterChipColors(
+                    containerColor = unselectedBg,
+                    labelColor = labelColor,
+                    iconColor = labelColor
+                )
+            )
         }
     }
 }
@@ -162,6 +270,12 @@ fun CameraScannerScreen(
 @Composable
 private fun CameraPreviewContent(
     target: CameraTarget,
+    selectedMode: ScanEngineMode,
+    geminiApiKey: String,
+    hasTfLiteModel: Boolean,
+    onSelectMode: (ScanEngineMode) -> Unit,
+    onOpenApiKeyDialog: () -> Unit,
+    onPickTfLiteModel: () -> Unit,
     onPhotoCaptured: (Bitmap) -> Unit,
     onClose: () -> Unit
 ) {
@@ -205,7 +319,6 @@ private fun CameraPreviewContent(
             modifier = Modifier.fillMaxSize(),
             factory = { ctx ->
                 val previewView = PreviewView(ctx).apply {
-                    // FIT_CENTER exibe todo o campo da câmera sem recortar peças nas bordas
                     scaleType = PreviewView.ScaleType.FIT_CENTER
                 }
                 val cameraProviderFuture = ProcessCameraProvider.getInstance(ctx)
@@ -228,7 +341,6 @@ private fun CameraPreviewContent(
                         camera = bound
                         hasFlash = bound.cameraInfo.hasFlashUnit()
 
-                        // Abre automaticamente no maior ângulo aberto suportado (ex.: 0.5x / 0.6x)
                         val zoomState = bound.cameraInfo.zoomState.value
                         val minZ = zoomState?.minZoomRatio ?: 1.0f
                         minZoomRatio = minZ
@@ -244,10 +356,10 @@ private fun CameraPreviewContent(
             }
         )
 
-        // Moldura guia ampla (94% x 72%) para capturar todas as peças restantes
+        // Moldura guia ampla
         Canvas(modifier = Modifier.fillMaxSize()) {
             val frameW = size.width * 0.94f
-            val frameH = size.height * 0.66f
+            val frameH = size.height * 0.58f
             val left = (size.width - frameW) / 2f
             val top = (size.height - frameH) / 2f
             drawRoundRect(
@@ -259,64 +371,97 @@ private fun CameraPreviewContent(
             )
         }
 
-        // Barra superior
-        Row(
+        // Topo: controles + seletor dos 3 motores
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            IconButton(
-                onClick = onClose,
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.55f))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Close,
-                    contentDescription = s.close,
-                    tint = Color.White
-                )
+                IconButton(
+                    onClick = onClose,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.55f))
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = s.close,
+                        tint = Color.White
+                    )
+                }
+
+                Surface(
+                    color = Color.Black.copy(alpha = 0.6f),
+                    shape = RoundedCornerShape(20.dp)
+                ) {
+                    Text(
+                        text = "${target.playerName} • ${s.roundPrefix} ${target.roundValue}",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = Color.White,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                    )
+                }
+
+                IconButton(
+                    onClick = {
+                        val next = !torchEnabled
+                        torchEnabled = next
+                        try {
+                            camera?.cameraControl?.enableTorch(next)
+                        } catch (_: Exception) {
+                            torchEnabled = false
+                        }
+                    },
+                    enabled = hasFlash,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = if (hasFlash) 0.55f else 0.25f))
+                ) {
+                    Icon(
+                        imageVector = if (torchEnabled) Icons.Rounded.FlashOn else Icons.Rounded.FlashOff,
+                        contentDescription = "Flash",
+                        tint = if (hasFlash) Color.White else Color.White.copy(alpha = 0.4f)
+                    )
+                }
             }
 
-            Surface(
-                color = Color.Black.copy(alpha = 0.6f),
-                shape = RoundedCornerShape(20.dp)
-            ) {
-                Text(
-                    text = "${target.playerName} • ${s.roundPrefix} ${target.roundValue}",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = Color.White,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
-                )
-            }
+            ScanEngineSelectorBar(
+                selectedMode = selectedMode,
+                onSelectMode = onSelectMode,
+                darkBackground = true
+            )
 
-            IconButton(
-                onClick = {
-                    val next = !torchEnabled
-                    torchEnabled = next
-                    try {
-                        camera?.cameraControl?.enableTorch(next)
-                    } catch (_: Exception) {
-                        torchEnabled = false
+            if (selectedMode == ScanEngineMode.GEMINI_AI) {
+                AssistChip(
+                    onClick = onOpenApiKeyDialog,
+                    leadingIcon = { Icon(Icons.Rounded.Key, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                    label = {
+                        Text(
+                            if (geminiApiKey.isBlank()) "Configurar chave Gemini" else "Chave Gemini configurada"
+                        )
                     }
-                },
-                enabled = hasFlash,
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = if (hasFlash) 0.55f else 0.25f))
-            ) {
-                Icon(
-                    imageVector = if (torchEnabled) Icons.Rounded.FlashOn else Icons.Rounded.FlashOff,
-                    contentDescription = "Flash",
-                    tint = if (hasFlash) Color.White else Color.White.copy(alpha = 0.4f)
+                )
+            } else if (selectedMode == ScanEngineMode.TFLITE_LOCAL) {
+                AssistChip(
+                    onClick = onPickTfLiteModel,
+                    leadingIcon = { Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                    label = {
+                        Text(
+                            if (hasTfLiteModel) "Modelo .tflite carregado (trocar)" else "Importar modelo .tflite"
+                        )
+                    }
                 )
             }
         }
 
-        // Rodapé com seletor de ângulo aberto (se disponível), instrução e disparador
+        // Rodapé: zoom aberto + instrução + botão de captura
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -369,7 +514,7 @@ private fun CameraPreviewContent(
                 shape = RoundedCornerShape(12.dp)
             ) {
                 Text(
-                    text = captureError ?: "Afaste para enquadrar todas as pedras restantes sobre fundo contrastante",
+                    text = captureError ?: "Modo: ${selectedMode.label} • Enquadre todas as pedras restantes",
                     style = MaterialTheme.typography.bodyMedium,
                     color = Color.White,
                     textAlign = TextAlign.Center,
@@ -417,12 +562,19 @@ private fun CameraPreviewContent(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ScanReviewContent(
     target: CameraTarget,
+    selectedMode: ScanEngineMode,
+    geminiApiKey: String,
+    hasTfLiteModel: Boolean,
     bitmap: Bitmap,
     isScanning: Boolean,
     scanResult: DominoScanResult?,
+    onSelectMode: (ScanEngineMode) -> Unit,
+    onOpenApiKeyDialog: () -> Unit,
+    onPickTfLiteModel: () -> Unit,
     onRetry: () -> Unit,
     onConfirmScore: (Int) -> Unit,
     onClose: () -> Unit
@@ -485,14 +637,23 @@ private fun ScanReviewContent(
                 modifier = Modifier.fillMaxWidth()
             )
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Permite reanalisar a MESMA foto trocando entre os 3 motores!
+            ScanEngineSelectorBar(
+                selectedMode = selectedMode,
+                onSelectMode = onSelectMode,
+                darkBackground = false
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
 
             Surface(
                 shape = RoundedCornerShape(14.dp),
                 color = Color.Black,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(260.dp)
+                    .height(250.dp)
             ) {
                 Image(
                     bitmap = previewBitmap.asImageBitmap(),
@@ -509,7 +670,7 @@ private fun ScanReviewContent(
                 ) {
                     Icon(Icons.Rounded.Visibility, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(if (showAnnotated) "Ver foto original" else "Mostrar marcações verdes")
+                    Text(if (showAnnotated) "Ver foto original" else "Mostrar marcações")
                 }
             }
 
@@ -523,7 +684,7 @@ private fun ScanReviewContent(
                 ) {
                     CircularProgressIndicator(modifier = Modifier.size(28.dp))
                     Spacer(modifier = Modifier.width(12.dp))
-                    Text("Analisando pedras localmente...")
+                    Text("Analisando com ${selectedMode.label}...")
                 }
             } else if (scanResult != null) {
                 Surface(
@@ -545,23 +706,53 @@ private fun ScanReviewContent(
                             } else {
                                 Icons.Rounded.Check
                             },
-                            contentDescription = null,
-                            tint = if (scanResult.isLowConfidence) {
-                                MaterialTheme.colorScheme.onSecondaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.onPrimaryContainer
-                            }
+                            contentDescription = null
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
                             text = scanResult.message,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = if (scanResult.isLowConfidence) {
-                                MaterialTheme.colorScheme.onSecondaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.onPrimaryContainer
-                            }
+                            style = MaterialTheme.typography.bodyMedium
                         )
+                    }
+                }
+
+                if (scanResult.needsApiKey) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = onOpenApiKeyDialog,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Rounded.Key, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(if (geminiApiKey.isBlank()) "Configurar chave Gemini" else "Editar chave Gemini")
+                    }
+                }
+
+                if (scanResult.needsModelFile) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = onPickTfLiteModel,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(if (hasTfLiteModel) "Trocar modelo .tflite" else "Importar modelo .tflite")
+                    }
+                }
+
+                if (scanResult.tileBreakdown.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        scanResult.tileBreakdown.forEach { tile ->
+                            AssistChip(
+                                onClick = {},
+                                label = { Text(tile.format(), fontWeight = FontWeight.SemiBold) }
+                            )
+                        }
                     }
                 }
 
@@ -636,6 +827,70 @@ private fun ScanReviewContent(
 }
 
 @Composable
+private fun GeminiApiKeyDialog(
+    initialKey: String,
+    doubleZeroWorth50: Boolean,
+    onToggleDoubleZero50: (Boolean) -> Unit,
+    onSave: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    var apiKey by rememberSaveable { mutableStateOf(initialKey) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Configurar IA (Gemini)", fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    "Cole sua chave da API Gemini (salva apenas neste aparelho). Ela nunca é compartilhada.",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                OutlinedTextField(
+                    value = apiKey,
+                    onValueChange = { apiKey = it },
+                    label = { Text("Chave API Gemini") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Duplo 0 (0-0) vale 50 pts", style = MaterialTheme.typography.bodyMedium)
+                    Switch(
+                        checked = doubleZeroWorth50,
+                        onCheckedChange = onToggleDoubleZero50
+                    )
+                }
+                TextButton(
+                    onClick = {
+                        runCatching {
+                            context.startActivity(
+                                Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/apikey"))
+                            )
+                        }
+                    }
+                ) {
+                    Text("Obter chave no Google AI Studio")
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onSave(apiKey) }) {
+                Text("Salvar")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancelar")
+            }
+        }
+    )
+}
+
+@Composable
 private fun PermissionDeniedContent(
     onRequestAgain: () -> Unit,
     onClose: () -> Unit
@@ -665,7 +920,7 @@ private fun PermissionDeniedContent(
         )
         Spacer(modifier = Modifier.height(8.dp))
         Text(
-            text = "Para fotografar e estimar a soma das pedras restantes, permita o acesso à câmera.",
+            text = "Para fotografar e contar os pontos das pedras restantes, permita o acesso à câmera.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center

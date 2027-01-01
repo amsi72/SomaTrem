@@ -79,208 +79,161 @@ private fun normalizeForSearch(text: String): String {
 
 private fun manualContentFor(language: AppLanguage): ManualContentPack = when (language) {
     AppLanguage.PT -> ManualContentPack(
-        tabs = listOf("Buscar", "Início", "Compra", "Travamentos", "Fim", "FAQ"),
+        tabs = listOf("Buscar", "Início", "Compra", "Duplos", "Fim", "FAQ"),
         searchPlaceholder = "Buscar por palavra, frase ou assunto...",
         clearLabel = "Limpar",
         suggestionsLabel = "Sugestões rápidas:",
-        quickSuggestions = listOf("duplo", "comprar", "público", "horário", "pontos", "rodadas"),
+        quickSuggestions = listOf("duplo", "dormitório", "50", "abertura", "mexicano", "travado"),
         tipTitle = "Dica de busca",
-        tipBody = "Digite qualquer palavra, frase ou assunto (ex.: \"duplo aberto\", \"quantas peças\", \"sentido horário\") para filtrar as regras e o FAQ na hora.",
+        tipBody = "Digite qualquer palavra, frase ou assunto (ex.: \"duplo zero\", \"início rápido\", \"satisfazer o duplo\") para filtrar o manual e o FAQ.",
         emptyTitle = "Nenhum resultado encontrado",
-        emptyBody = "Tente outra palavra-chave mais curta, como: duplo, compra, público, pontos, horário ou rodadas.",
+        emptyBody = "Tente outra palavra-chave como: duplo, compra, dormitório, abertura, 50, mexicano ou travado.",
         resultsCount = { "$it resultado(s) encontrado(s)" },
         cards = listOf(
             ManualCardData(
                 tabIndex = 1,
-                title = "1. Visão Geral",
-                topic = "inicio objetivo trem mexicano",
+                title = "1. Configuração e Componentes (Setup)",
+                topic = "setup configuracao duplo-12 duplo-15 hub marcadores pecas mao inicial dormitorio boneyard",
                 bullets = listOf(
-                    "Cada jogador monta sua própria linha de trem, e existe também o Trem Mexicano (linha pública central onde todos podem jogar).",
-                    "O objetivo é ficar sem peças na mão antes dos outros."
+                    "Conjunto de Dominós: Duplo-12 (91 pedras, 2 a 8 jogadores) ou Duplo-15 (136 pedras, 9 a 12 jogadores).",
+                    "O Hub (Estação Central): peça central onde o duplo inicial da rodada é posicionado e de onde partem os trilhos.",
+                    "Marcadores (Trens): miniaturas de trens/fichas para indicar \"trens abertos\" (públicos).",
+                    "Mão inicial (Duplo-12): 2–4 jogadores = 15 pedras; 5–6 jogadores = 12 pedras; 7–8 jogadores = 11 pedras.",
+                    "O restante fica virado para baixo formando o \"Dormitório\" (Boneyard / Monte de compra)."
                 )
             ),
             ManualCardData(
                 tabIndex = 1,
-                title = "2. Preparação",
-                topic = "inicio pecas distribuicao locomotiva monte",
+                title = "2. Dinâmica de Jogo e Rodadas",
+                topic = "inicio rodadas 13 duplo 12 0 hub",
                 bullets = listOf(
-                    "Use um conjunto duplo-12 (91 peças).",
-                    "Locomotiva central: comece com o duplo-12 e desça a cada rodada até o duplo-0 (13 rodadas no total).",
-                    "Peças por jogador: 2–4 jogadores = 15 peças; 5–6 jogadores = 12 peças; 7–8 jogadores = 10 peças.",
-                    "As peças que sobrarem ficam viradas para baixo formando o monte de compra."
+                    "O jogo tem 13 rodadas, começando com o Duplo 12 e descendo até o Duplo 0.",
+                    "Quem tiver o duplo da rodada coloca-o no centro do Hub e inicia. Se ninguém tiver, todos compram do monte até que ele apareça."
                 )
             ),
             ManualCardData(
                 tabIndex = 1,
-                title = "3. Sentido do Jogo",
-                topic = "inicio sentido horario anti-horario direcao",
+                title = "3. O Primeiro Turno (Abertura da Rodada)",
+                topic = "inicio primeiro turno abertura moderna torneio bauguess classica parsons 1994 rapido",
                 bullets = listOf(
-                    "O mais comum é jogar no sentido horário, mas vale combinar com o grupo antes de começar (no dominó latino tradicional costuma-se usar o anti-horário)."
-                )
-            ),
-            ManualCardData(
-                tabIndex = 1,
-                title = "4. Início da Rodada",
-                topic = "inicio abertura duplo compra primeira jogada",
-                bullets = listOf(
-                    "Quem tiver o duplo da rodada coloca-o no centro e inicia o jogo.",
-                    "Se ninguém tiver, cada jogador compra 1 peça por vez, em turnos, até alguém encontrar um duplo para colocar no centro.",
-                    "Atenção: nessa abertura você compra apenas para achar um duplo — a regra normal de abrir o próprio trem ainda não vale."
-                )
-            ),
-            ManualCardData(
-                tabIndex = 1,
-                title = "Resumo Rápido (6 Passos)",
-                topic = "inicio resumo simplificado regras",
-                bullets = listOf(
-                    "1. Preparação: duplo-12 no centro, distribuir peças e deixar o monte.",
-                    "2. Abertura: quem tiver o duplo começa; senão, compram 1 por vez até achar um duplo.",
-                    "3. Turno: jogue 1 peça no seu trem, no Trem Mexicano ou em trem público. Sem jogada, compre 1; se ainda não servir, abra seu trem.",
-                    "4. Duplo: cubra com mais 1 peça; sem cobertura, compre 1; se ainda não der, seu trem abre e os próximos devem tentar cobrir.",
-                    "5. Fim: quem bater marca 0; os demais somam os pontos que sobraram.",
-                    "6. Vitória: após as 13 rodadas, vence quem tiver menos pontos."
+                    "Regra Oficial Moderna (Torneio / David Bauguess): cada jogador joga apenas 1 pedra no próprio trilho pessoal a partir do duplo central.",
+                    "Regra Clássica Original (Parsons, 1994 — \"Início Rápido\"): no 1º turno, cada jogador pode baixar quantas pedras conseguir conectar em sequência no próprio trem de uma só vez. A partir do 2º turno, joga-se apenas 1 peça por vez."
                 )
             ),
             ManualCardData(
                 tabIndex = 2,
-                title = "5.1 Na sua vez, jogue 1 peça",
-                topic = "compra turno jogar trem proprio mexicano publico aberto",
+                title = "4. Trens Válidos para Jogar",
+                topic = "compra trens validos pessoal trem mexicano alheio aberto",
                 bullets = listOf(
-                    "A peça precisa combinar com a ponta aberta de uma das linhas permitidas:",
-                    "• Sua própria linha (privada);",
-                    "• O Trem Mexicano (linha comunitária, sempre pública);",
-                    "• A linha de outro jogador que esteja marcada como pública/aberta.",
-                    "Você pode jogar direto em um trem público mesmo sem ter jogado antes no seu próprio trem."
+                    "Após a abertura, em cada turno normal coloque 1 pedra válida em:",
+                    "• Seu Trem Pessoal (fechado ou aberto);",
+                    "• O Trem Mexicano (trilho comunitário iniciado por qualquer jogador a partir do Hub — só pode existir 1 Trem Mexicano por rodada);",
+                    "• Trem Alheio Aberto (qualquer trem de outro jogador que esteja com o marcador)."
                 )
             ),
             ManualCardData(
                 tabIndex = 2,
-                title = "5.2 Se não puder jogar, compre 1 peça",
-                topic = "compra passar abrir trem marcador fechar privado",
+                title = "5. Compra (Dormitório) e Marcador",
+                topic = "compra dormitorio boneyard marcador abrir fechar trilho",
                 bullets = listOf(
-                    "Compre 1 peça do monte. Se ela servir, jogue imediatamente.",
-                    "Se ainda não servir, fique com ela e coloque o marcador indicando que seu trem está público (aberto para outros jogadores).",
-                    "Para fechar seu trem e torná-lo privado de novo, basta você mesmo jogar uma peça nele em um turno futuro e retirar o marcador."
-                )
-            ),
-            ManualCardData(
-                tabIndex = 2,
-                title = "5.4 Como funcionam os trens públicos",
-                topic = "compra trem publico privado dono outro jogador",
-                bullets = listOf(
-                    "O Trem Mexicano é sempre público e dispensa marcador.",
-                    "O trem de outro jogador marcado como público aceita jogadas de qualquer participante — não é obrigatório existir um Trem Mexicano separado.",
-                    "Jogar no trem aberto de outra pessoa não transfere a propriedade: ele só volta a ser privado quando o dono jogar nele."
+                    "Sem peça válida na mão: compre 1 única peça do Dormitório.",
+                    "Se servir: jogue-a imediatamente. Seu turno acaba e seu trem pessoal continua fechado (sem marcador).",
+                    "Se não servir: fique com ela e coloque o marcador no seu trilho pessoal (abrindo-o para os adversários).",
+                    "Remoção do marcador: retire o marcador apenas quando, em turno futuro, jogar uma pedra válida no próprio trilho."
                 )
             ),
             ManualCardData(
                 tabIndex = 3,
-                title = "5.3 Regra Especial para Duplos",
-                topic = "travamentos duplo cobrir ultima peca",
+                title = "6. Regra dos Duplos (Satisfazer o Duplo)",
+                topic = "duplos travamentos satisfazer fechar cobrir jogada extra compra",
                 bullets = listOf(
-                    "Ao jogar um duplo, você deve jogar imediatamente mais 1 peça (não dupla) para \"cobri-lo\".",
-                    "Se não conseguir cobrir, compre 1 peça. Se servir, cubra; se não servir, seu turno termina e seu trem fica aberto (público).",
-                    "Exceção: se o duplo for a última peça da sua mão, a rodada termina na hora — não precisa cobrir."
+                    "Jogada Extra: quem joga um duplo deve jogar imediatamente uma 2ª peça para \"fechar/cobrir\" o duplo (no próprio duplo ou em outro lugar válido).",
+                    "Se não tiver a 2ª peça: compre 1 peça do monte. Se servir para cobrir, jogue-a. Se não servir, coloque o marcador no seu trem pessoal e passe a vez."
                 )
             ),
             ManualCardData(
                 tabIndex = 3,
-                title = "Duplo Aberto (Prioridade Obrigatória)",
-                topic = "travamentos duplo aberto prioridade travar",
+                title = "Obrigação de Cobertura (Duplo Aberto)",
+                topic = "duplos travamentos aberto obrigacao cobertura prioridade",
                 bullets = listOf(
-                    "Quando um duplo fica sem cobertura, ele está \"aberto\".",
-                    "Os próximos jogadores são obrigados a tentar cobri-lo primeiro e não podem jogar em outras linhas.",
-                    "Quem não conseguir cobrir compra 1 peça; se ainda assim não conseguir, também abre o próprio trem e passa a vez até alguém cobrir."
+                    "Se um duplo terminar o turno aberto, o próximo jogador é obrigado a cobri-lo.",
+                    "Se não tiver a peça necessária, compra 1 do monte; se ainda não puder cobrir, marca seu trem como aberto e passa a vez.",
+                    "O duplo deve ser coberto antes que qualquer outro trem do tabuleiro receba jogadas."
                 )
             ),
             ManualCardData(
                 tabIndex = 4,
-                title = "6. Fim da Rodada",
-                topic = "fim rodada bater pontos penalizacao",
+                title = "7. Fim da Rodada e Pontuação",
+                topic = "fim rodada bateu domino travado pontos duplo zero 50 vencedor 13",
                 bullets = listOf(
-                    "Quando alguém joga a última peça da mão, a rodada termina imediatamente.",
-                    "Quem bateu marca 0 pontos. Os demais somam os pontos das peças que restaram na mão (penalização)."
-                )
-            ),
-            ManualCardData(
-                tabIndex = 4,
-                title = "Vitória Final",
-                topic = "fim vitoria vencedor menos pontos 13 rodadas",
-                bullets = listOf(
-                    "Com o conjunto duplo-12, são 13 rodadas (do duplo-12 ao duplo-0).",
-                    "Após a última rodada, vence quem tiver a menor soma acumulada no Total Geral."
+                    "A rodada termina quando alguém esvazia a mão (Bateu / \"Domino!\") ou quando o monte acaba e ninguém consegue jogar (jogo travado).",
+                    "Quem bateu recebe 0 pontos. Os demais somam os pontos das peças restantes na mão.",
+                    "Duplo Zero (0-0): vale 50 pontos no padrão oficial (ou 0 em algumas variantes caseiras).",
+                    "Vencedor: menor pontuação acumulada ao fim das 13 rodadas."
                 )
             ),
             ManualCardData(
                 tabIndex = 5,
-                title = "P: O jogo é no sentido horário ou anti-horário?",
-                topic = "faq sentido horario anti-horario direcao",
+                title = "P: Quantas pedras recebo na mão inicial?",
+                topic = "faq mao inicial distribuicao 15 12 11",
                 bullets = listOf(
-                    "Geralmente no sentido horário, mas varia conforme o grupo ou região. Combine antes de começar (no dominó latino tradicional costuma ser anti-horário)."
+                    "No Duplo-12: 2–4 jogadores = 15 pedras; 5–6 jogadores = 12 pedras; 7–8 jogadores = 11 pedras."
                 )
             ),
             ManualCardData(
                 tabIndex = 5,
-                title = "P: Sem o duplo da rodada, quantas peças eu compro?",
-                topic = "faq abertura compra quantas vezes duplo",
+                title = "P: Quantos Trens Mexicanos podem existir?",
+                topic = "faq trem mexicano comunitario unico",
                 bullets = listOf(
-                    "Apenas 1 peça por turno. Na abertura, todos compram 1 por vez até alguém achar um duplo. Durante a partida, quem não tem jogada também compra só 1."
+                    "Apenas 1 Trem Mexicano por rodada, iniciado a partir do duplo central no Hub com marcador neutro."
                 )
             ),
             ManualCardData(
                 tabIndex = 5,
-                title = "P: Se eu comprar 1 peça e não puder jogar, fico público?",
-                topic = "faq comprar abrir trem publico",
+                title = "P: Quanto vale o Duplo Zero (0-0) que sobrar na mão?",
+                topic = "faq duplo zero 0-0 50 pontos variante",
                 bullets = listOf(
-                    "Sim. Você marca seu trem como público (aberto) e passa a vez. Lembre que o Trem Mexicano é sempre público e comunitário."
+                    "No padrão oficial vale 50 pontos. Em algumas variantes familiares combina-se valer 0."
                 )
             ),
             ManualCardData(
                 tabIndex = 5,
-                title = "P: Ao jogar um duplo, quantas peças a mais eu jogo?",
-                topic = "faq duplo cobrir ultima peca",
+                title = "P: Como funciona o primeiro turno?",
+                topic = "faq abertura moderna classica inicio rapido",
                 bullets = listOf(
-                    "Mais 1 peça (não dupla) para cobrir. Se não tiver, compra 1; se ainda não servir, seu trem fica aberto. Exceção: se o duplo for sua última peça, a rodada acaba na hora."
+                    "Regra Moderna: apenas 1 pedra no próprio trilho. Regra Clássica (1994): quantas pedras conseguir conectar em sequência no 1º turno."
                 )
             ),
             ManualCardData(
                 tabIndex = 5,
-                title = "P: Posso jogar no trem público antes de sair no meu?",
-                topic = "faq saida trem publico proprio primeiro",
+                title = "P: Quando retiro o marcador de trem aberto?",
+                topic = "faq marcador remover fechar trem",
                 bullets = listOf(
-                    "Sim. Não existe obrigação de jogar primeiro no seu próprio trem. Se a peça combinar com um trem público aberto, pode jogar direto nele."
+                    "Apenas quando você mesmo conseguir jogar uma pedra válida no seu próprio trilho em uma rodada futura."
                 )
             ),
             ManualCardData(
                 tabIndex = 5,
-                title = "P: Sem Trem Mexicano, posso jogar no trem aberto de alguém?",
-                topic = "faq trem publico aberto outro jogador",
+                title = "P: O que fazer quando um duplo fica aberto?",
+                topic = "faq duplo aberto obrigacao satisfazer cobrir",
                 bullets = listOf(
-                    "Sim. Qualquer trem marcado como público está liberado para todos, mesmo sem um Trem Mexicano separado."
+                    "Todos os jogadores seguintes são obrigados a tentar cobri-lo primeiro antes de jogar em qualquer outro trem. Quem não conseguir compra 1 e abre seu trem."
                 )
             ),
             ManualCardData(
                 tabIndex = 5,
-                title = "P: Jogar no trem público de outro jogador o torna meu?",
-                topic = "faq dono privado marcador",
+                title = "P: Quando termina uma rodada?",
+                topic = "faq fim rodada bateu jogo travado",
                 bullets = listOf(
-                    "Não. O trem continua sendo do dono original e só volta a ficar privado quando o próprio dono jogar nele e tirar o marcador."
+                    "Quando alguém esvazia a mão (bate) ou quando o monte acaba e ninguém mais consegue jogar (jogo travado)."
                 )
             ),
             ManualCardData(
                 tabIndex = 5,
-                title = "P: Quantas rodadas tem o jogo?",
-                topic = "faq rodadas duplo 12 vencedor pontos",
+                title = "P: Quem vence o jogo?",
+                topic = "faq vencedor menor pontuacao 13 rodadas",
                 bullets = listOf(
-                    "São 13 rodadas (do duplo-12 ao duplo-0). Ganha quem terminar com menos pontos acumulados."
-                )
-            ),
-            ManualCardData(
-                tabIndex = 5,
-                title = "P: O que é o \"duplo aberto\"?",
-                topic = "faq duplo aberto cobrir prioridade",
-                bullets = listOf(
-                    "É um duplo que foi jogado mas não pôde ser coberto. Os jogadores seguintes devem tentar cobri-lo primeiro antes de jogar em qualquer outro trem."
+                    "Após as 13 rodadas (do Duplo 12 ao Duplo 0), vence quem tiver a menor soma acumulada no Total Geral."
                 )
             )
         )
@@ -291,205 +244,142 @@ private fun manualContentFor(language: AppLanguage): ManualContentPack = when (l
         searchPlaceholder = "Search by word, phrase, or topic...",
         clearLabel = "Clear",
         suggestionsLabel = "Quick suggestions:",
-        quickSuggestions = listOf("double", "draw", "public", "clockwise", "points", "rounds"),
+        quickSuggestions = listOf("double", "boneyard", "50", "opening", "mexican", "locked"),
         tipTitle = "Search tip",
-        tipBody = "Type any word, phrase, or topic (e.g., \"open double\", \"how many tiles\", \"clockwise\") to filter rules and FAQ instantly.",
+        tipBody = "Type any word, phrase, or topic (e.g., \"double zero\", \"fast start\", \"satisfy the double\") to filter rules and FAQ.",
         emptyTitle = "No results found",
-        emptyBody = "Try a shorter keyword such as: double, draw, public, points, clockwise, or rounds.",
+        emptyBody = "Try a shorter keyword such as: double, draw, boneyard, opening, 50, mexican, or locked.",
         resultsCount = { "$it result(s) found" },
         cards = listOf(
             ManualCardData(
                 tabIndex = 1,
-                title = "1. Overview",
-                topic = "start goal mexican train overview",
+                title = "1. Setup & Components",
+                topic = "setup double-12 double-15 hub markers deal boneyard",
                 bullets = listOf(
-                    "Each player builds their own train line, and there is also the Mexican Train (a central public line where anyone can play).",
-                    "The goal is to run out of tiles before everyone else."
+                    "Domino Set: Double-12 (91 tiles, 2–8 players) or Double-15 (136 tiles, 9–12 players).",
+                    "The Hub (Center Station): holds the round's starting double and radiates every train track.",
+                    "Train Markers: small tokens indicating \"open\" (public) trains.",
+                    "Starting Hand (Double-12): 2–4 players = 15 tiles; 5–6 players = 12 tiles; 7–8 players = 11 tiles.",
+                    "Remaining tiles stay face down as the Boneyard (draw pile)."
                 )
             ),
             ManualCardData(
                 tabIndex = 1,
-                title = "2. Setup",
-                topic = "start setup tiles deal engine boneyard",
+                title = "2. Gameplay & Rounds",
+                topic = "start rounds 13 double 12 0 hub",
                 bullets = listOf(
-                    "Use a double-12 domino set (91 tiles).",
-                    "Center engine: start with double-12 and go down each round to double-0 (13 rounds total).",
-                    "Tiles per player: 2–4 players = 15 tiles; 5–6 players = 12 tiles; 7–8 players = 10 tiles.",
-                    "Remaining tiles stay face down as the draw pile (boneyard)."
+                    "The game has 13 rounds, starting at Double-12 and stepping down to Double-0.",
+                    "Whoever holds the round's double places it in the Hub to start. If nobody has it, players draw until it appears."
                 )
             ),
             ManualCardData(
                 tabIndex = 1,
-                title = "3. Turn Order",
-                topic = "start direction clockwise counter-clockwise",
+                title = "3. First Turn (Round Opening)",
+                topic = "start first turn opening modern tournament bauguess classic parsons 1994",
                 bullets = listOf(
-                    "Clockwise play is most common, though groups can confirm direction before starting (traditional Latin dominoes often play counter-clockwise)."
-                )
-            ),
-            ManualCardData(
-                tabIndex = 1,
-                title = "4. Starting the Round",
-                topic = "start opening double draw first turn",
-                bullets = listOf(
-                    "Whoever holds the round's double places it in the center and starts.",
-                    "If nobody has it, players take turns drawing 1 tile until someone finds a double to start the round.",
-                    "Note: during this opening phase, drawing is only to find a double — the normal public-train rule does not apply yet."
-                )
-            ),
-            ManualCardData(
-                tabIndex = 1,
-                title = "Quick Summary (6 Steps)",
-                topic = "start summary rules",
-                bullets = listOf(
-                    "1. Setup: double-12 in center, deal tiles, leave the boneyard.",
-                    "2. Opening: player with the double starts; otherwise draw 1 in turn until found.",
-                    "3. Turn: play 1 matching tile on your train, Mexican Train, or any public train. If unable, draw 1; if still unable, mark your train public.",
-                    "4. Double: play 1 more tile to cover it; if unable, draw 1; if still unable, your train opens and next players must try to cover it.",
-                    "5. End: first player out scores 0; others add up remaining pips.",
-                    "6. Win: after 13 rounds, lowest total score wins."
+                    "Modern Official Rule (David Bauguess / Tournament): each player plays only 1 tile on their personal track.",
+                    "Classic Original Rule (Parsons, 1994 — \"Fast Start\"): on your first turn, you may lay down as many connected tiles as possible on your own train at once. From turn 2 onward, play 1 tile per turn."
                 )
             ),
             ManualCardData(
                 tabIndex = 2,
-                title = "5.1 Play 1 tile on your turn",
-                topic = "draw turn play own train mexican public open",
+                title = "4. Valid Trains to Play On",
+                topic = "draw valid trains personal mexican train open",
                 bullets = listOf(
-                    "The tile must match the open end of an eligible train:",
-                    "• Your own (private) train;",
-                    "• The Mexican Train (always public);",
-                    "• Another player's train marked public/open.",
-                    "You can play directly on a public train even if you have not played on your own train yet."
+                    "After opening, on each normal turn play 1 valid tile on:",
+                    "• Your Personal Train (closed or open);",
+                    "• The Mexican Train (community track started with a neutral marker — only 1 per round);",
+                    "• Another Player's Open Train (marked public)."
                 )
             ),
             ManualCardData(
                 tabIndex = 2,
-                title = "5.2 If you cannot play, draw 1 tile",
-                topic = "draw pass open train marker close private",
+                title = "5. Drawing (Boneyard) & Train Marker",
+                topic = "draw boneyard marker open close track",
                 bullets = listOf(
-                    "Draw 1 tile from the boneyard. If it fits, play it immediately.",
-                    "If it still does not fit, keep it and place a marker showing your train is public (open for others).",
-                    "To make your train private again, simply play a tile on it in a future turn and remove the marker."
-                )
-            ),
-            ManualCardData(
-                tabIndex = 2,
-                title = "5.4 How public trains work",
-                topic = "draw public private owner other player",
-                bullets = listOf(
-                    "The Mexican Train is always public and needs no marker.",
-                    "Another player's marked public train accepts plays from anyone — an independent Mexican Train is not required.",
-                    "Playing on someone else's public train does not make it yours: it only becomes private again when its owner plays on it."
+                    "If you have no valid play: draw 1 single tile from the Boneyard.",
+                    "If it fits: play it immediately. Your turn ends and your train remains closed.",
+                    "If it does not fit: keep it and place your marker on your train (opening it to others).",
+                    "Removing the Marker: remove it only when you play a valid tile on your own track in a future turn."
                 )
             ),
             ManualCardData(
                 tabIndex = 3,
-                title = "5.3 Special Rule for Doubles",
-                topic = "doubles cover last tile",
+                title = "6. Doubles Rule (Satisfying the Double)",
+                topic = "doubles satisfy cover extra turn draw",
                 bullets = listOf(
-                    "After playing a double, you must immediately play 1 more (non-double) tile to \"cover\" it.",
-                    "If you cannot cover it, draw 1 tile. If it fits, cover it; if not, your turn ends and your train becomes public.",
-                    "Exception: if the double is your very last tile, the round ends immediately — no cover needed."
+                    "Extra Play: playing a double requires immediately playing a 2nd tile to \"close/cover\" it (on the double or another valid spot).",
+                    "If unable: draw 1 tile. If it covers the double, play it; otherwise mark your train open and pass."
                 )
             ),
             ManualCardData(
                 tabIndex = 3,
-                title = "Open Double (Mandatory Priority)",
-                topic = "doubles open priority deadlock",
+                title = "Open Double Obligation",
+                topic = "doubles open obligation priority cover",
                 bullets = listOf(
-                    "If a double cannot be covered, it stays \"open\".",
-                    "Following players must try to cover that open double first and cannot play on other trains.",
-                    "If they cannot cover it, they draw 1 tile; if still unable, they also mark their own train open until someone covers it."
+                    "If a double remains uncovered at turn end, the next player must cover it.",
+                    "If unable, draw 1; if still unable, mark your own train open and pass.",
+                    "The double must be satisfied before any other train can be played on."
                 )
             ),
             ManualCardData(
                 tabIndex = 4,
-                title = "6. End of Round",
-                topic = "end round go out points penalty",
+                title = "7. End of Round & Scoring",
+                topic = "end round domino locked points double zero 50 winner 13",
                 bullets = listOf(
-                    "When a player plays their last tile, the round ends immediately.",
-                    "That player scores 0 points. Everyone else adds up the pips left in their hand."
-                )
-            ),
-            ManualCardData(
-                tabIndex = 4,
-                title = "Final Winner",
-                topic = "end winner lowest score 13 rounds",
-                bullets = listOf(
-                    "A double-12 set has 13 rounds (from double-12 down to double-0).",
-                    "After the final round, the player with the lowest cumulative Game Total wins."
+                    "A round ends when a player empties their hand (\"Domino!\") or when the boneyard is empty and nobody can play (locked).",
+                    "The player who went out scores 0. Everyone else adds up the pips left in hand.",
+                    "Double Zero (0-0): worth 50 points officially (or 0 in house variants).",
+                    "Winner: lowest cumulative score after 13 rounds."
                 )
             ),
             ManualCardData(
                 tabIndex = 5,
-                title = "Q: Is play clockwise or counter-clockwise?",
-                topic = "faq direction clockwise counter-clockwise",
-                bullets = listOf(
-                    "Usually clockwise, though it varies by group/region. Confirm before starting (traditional Latin dominoes often play counter-clockwise)."
-                )
+                title = "Q: How many tiles do I get at the start?",
+                topic = "faq starting hand deal 15 12 11",
+                bullets = listOf("Double-12: 2–4 players = 15 tiles; 5–6 = 12 tiles; 7–8 = 11 tiles.")
             ),
             ManualCardData(
                 tabIndex = 5,
-                title = "Q: If nobody has the round's double, how many tiles do I draw?",
-                topic = "faq opening draw how many times double",
-                bullets = listOf(
-                    "Just 1 tile per turn. During opening, players take turns drawing 1 until someone finds a double. During play, you also draw only 1."
-                )
+                title = "Q: How many Mexican Trains can exist?",
+                topic = "faq mexican train single neutral",
+                bullets = listOf("Only 1 Mexican Train per round, marked with a neutral token.")
             ),
             ManualCardData(
                 tabIndex = 5,
-                title = "Q: If I draw 1 tile and still cannot play, does my train go public?",
-                topic = "faq draw open train public",
-                bullets = listOf(
-                    "Yes. Mark your train as public (open) and pass. Remember the Mexican Train is always public."
-                )
+                title = "Q: How much is Double Zero (0-0) worth?",
+                topic = "faq double zero 0-0 50 points",
+                bullets = listOf("Officially 50 points (some house rules treat it as 0).")
             ),
             ManualCardData(
                 tabIndex = 5,
-                title = "Q: After playing a double, how many extra tiles do I play?",
-                topic = "faq double cover last tile",
-                bullets = listOf(
-                    "1 more (non-double) tile to cover it. If unable, draw 1; if still unable, your train opens. Exception: if the double is your last tile, the round ends immediately."
-                )
+                title = "Q: How does the first turn work?",
+                topic = "faq opening modern classic fast start",
+                bullets = listOf("Modern rule: 1 tile only. Classic (1994): as many connected tiles as possible on turn 1.")
             ),
             ManualCardData(
                 tabIndex = 5,
-                title = "Q: Can I play on a public train before starting my own?",
-                topic = "faq start public own train first",
-                bullets = listOf(
-                    "Yes. There is no requirement to play on your own train first. If your tile matches a public train, you may play it directly there."
-                )
+                title = "Q: When do I remove my open marker?",
+                topic = "faq marker remove close",
+                bullets = listOf("Only when you play a valid tile on your own track in a future turn.")
             ),
             ManualCardData(
                 tabIndex = 5,
-                title = "Q: Without a Mexican Train, can I play on another player's open train?",
-                topic = "faq public open other player",
-                bullets = listOf(
-                    "Yes. Any train marked public is open to all players, even without a separate Mexican Train."
-                )
+                title = "Q: What happens if a double is left open?",
+                topic = "faq open double obligation cover",
+                bullets = listOf("Next players must try to cover it first before playing anywhere else.")
             ),
             ManualCardData(
                 tabIndex = 5,
-                title = "Q: Does playing on someone else's public train make it mine?",
-                topic = "faq owner private marker",
-                bullets = listOf(
-                    "No. It still belongs to the original owner and only turns private again when the owner plays on it and removes the marker."
-                )
+                title = "Q: When does a round end?",
+                topic = "faq round end domino locked",
+                bullets = listOf("When someone plays their last tile or when the board locks with an empty boneyard.")
             ),
             ManualCardData(
                 tabIndex = 5,
-                title = "Q: How many rounds are in a game?",
-                topic = "faq rounds double 12 winner points",
-                bullets = listOf(
-                    "13 rounds (from double-12 to double-0). Lowest total score wins."
-                )
-            ),
-            ManualCardData(
-                tabIndex = 5,
-                title = "Q: What is an \"open double\"?",
-                topic = "faq open double cover priority",
-                bullets = listOf(
-                    "A double that was played but not covered. Next players must try to cover it first before playing on any other train."
-                )
+                title = "Q: Who wins the game?",
+                topic = "faq winner lowest score 13 rounds",
+                bullets = listOf("Lowest cumulative Game Total after all 13 rounds wins.")
             )
         )
     )
@@ -499,213 +389,147 @@ private fun manualContentFor(language: AppLanguage): ManualContentPack = when (l
         searchPlaceholder = "Buscar por palabra, frase o asunto...",
         clearLabel = "Limpiar",
         suggestionsLabel = "Sugerencias rápidas:",
-        quickSuggestions = listOf("doble", "robar", "público", "horario", "puntos", "rondas"),
+        quickSuggestions = listOf("doble", "pozo", "50", "apertura", "mexicano", "bloqueado"),
         tipTitle = "Consejo de búsqueda",
-        tipBody = "Escribe cualquier palabra, frase o asunto (ej.: \"doble abierto\", \"cuántas fichas\", \"horario\") para filtrar reglas y FAQ al instante.",
+        tipBody = "Escribe cualquier palabra, frase o asunto (ej.: \"doble cero\", \"inicio rápido\", \"satisfacer el doble\") para filtrar el manual y el FAQ.",
         emptyTitle = "No se encontraron resultados",
-        emptyBody = "Prueba una palabra más corta como: doble, robar, público, puntos, horario o rondas.",
+        emptyBody = "Prueba otra palabra clave como: doble, robo, pozo, apertura, 50, mexicano o bloqueado.",
         resultsCount = { "$it resultado(s) encontrado(s)" },
         cards = listOf(
             ManualCardData(
                 tabIndex = 1,
-                title = "1. Visión General",
-                topic = "inicio objetivo tren mexicano",
+                title = "1. Configuración y Componentes",
+                topic = "inicio setup doble-12 doble-15 hub marcadores fichas pozo",
                 bullets = listOf(
-                    "Cada jugador construye su propia línea de tren y además existe el Tren Mexicano (línea pública central donde todos pueden jugar).",
-                    "El objetivo es quedarse sin fichas en la mano antes que los demás."
+                    "Juego de Dominó: Doble-12 (91 fichas, 2–8 jugadores) o Doble-15 (136 fichas, 9–12 jugadores).",
+                    "El Hub (Estación Central): aloja el doble inicial de la ronda y de allí parten los trenes.",
+                    "Marcadores (Trenes): fichas para indicar \"trenes abiertos\" (públicos).",
+                    "Mano inicial (Doble-12): 2–4 jugadores = 15 fichas; 5–6 jugadores = 12 fichas; 7–8 jugadores = 11 fichas.",
+                    "El resto queda boca abajo como pozo (\"Dormitorio\" / Boneyard)."
                 )
             ),
             ManualCardData(
                 tabIndex = 1,
-                title = "2. Preparación",
-                topic = "inicio fichas reparto locomotora pozo",
+                title = "2. Dinámica y Rondas",
+                topic = "inicio rondas 13 doble 12 0 hub",
                 bullets = listOf(
-                    "Usa un juego de dominó doble-12 (91 fichas).",
-                    "Locomotora central: empieza con el doble-12 y baja cada ronda hasta el doble-0 (13 rondas en total).",
-                    "Fichas por jugador: 2–4 jugadores = 15 fichas; 5–6 jugadores = 12 fichas; 7–8 jugadores = 10 fichas.",
-                    "Las fichas restantes quedan boca abajo como pozo para robar."
+                    "Son 13 rondas, empezando con el Doble 12 y bajando hasta el Doble 0.",
+                    "Quien tenga el doble de la ronda lo pone en el Hub. Si nadie lo tiene, roban del pozo hasta que aparezca."
                 )
             ),
             ManualCardData(
                 tabIndex = 1,
-                title = "3. Sentido del Juego",
-                topic = "inicio sentido horario antihorario direccion",
+                title = "3. Primer Turno (Apertura)",
+                topic = "inicio primer turno apertura moderna clasica parsons 1994 rapido",
                 bullets = listOf(
-                    "Lo más común es jugar en sentido horario, pero conviene confirmarlo antes de empezar (el dominó latino tradicional suele jugarse en sentido antihorario)."
-                )
-            ),
-            ManualCardData(
-                tabIndex = 1,
-                title = "4. Inicio de la Ronda",
-                topic = "inicio apertura doble robar primer turno",
-                bullets = listOf(
-                    "Quien tenga el doble de la ronda lo coloca en el centro y comienza.",
-                    "Si nadie lo tiene, los jugadores roban 1 ficha por turno hasta que alguien encuentre un doble.",
-                    "Importante: en la apertura se roba solo para encontrar un doble; aún no aplica la regla de abrir el propio tren."
-                )
-            ),
-            ManualCardData(
-                tabIndex = 1,
-                title = "Resumen Rápido (6 Pasos)",
-                topic = "inicio resumen reglas",
-                bullets = listOf(
-                    "1. Preparación: doble-12 en el centro, repartir fichas y dejar el pozo.",
-                    "2. Apertura: quien tenga el doble empieza; si no, roban 1 por turno hasta encontrarlo.",
-                    "3. Turno: juega 1 ficha en tu tren, en el Tren Mexicano o en un tren público. Si no puedes, roba 1; si tampoco sirve, marca tu tren como público.",
-                    "4. Doble: cubre con 1 ficha más; si no puedes, roba 1; si tampoco sirve, tu tren queda abierto y los siguientes deben intentar cubrirlo.",
-                    "5. Fin: quien salga primero marca 0; los demás suman los puntos restantes.",
-                    "6. Victoria: tras 13 rondas, gana quien tenga menos puntos."
+                    "Regla Oficial Moderna (Torneo / David Bauguess): cada jugador coloca solo 1 ficha en su propio tren.",
+                    "Regla Clásica Original (Parsons, 1994 — \"Inicio Rápido\"): en el primer turno puedes bajar todas las fichas conectadas que puedas en tu tren. Desde el 2º turno, 1 ficha por vez."
                 )
             ),
             ManualCardData(
                 tabIndex = 2,
-                title = "5.1 En tu turno, juega 1 ficha",
-                topic = "robo turno jugar tren propio mexicano publico abierto",
+                title = "4. Trenes Válidos para Jugar",
+                topic = "robo trenes validos personal mexicano ajeno abierto",
                 bullets = listOf(
-                    "La ficha debe coincidir con el extremo abierto de una línea elegible:",
-                    "• Tu propio tren (privado);",
-                    "• El Tren Mexicano (siempre público);",
-                    "• El tren de otro jugador marcado como público/abierto.",
-                    "Puedes jugar directo en un tren público aunque aún no hayas jugado en tu propio tren."
+                    "Tras la apertura, juega 1 ficha válida en:",
+                    "• Tu Tren Personal (cerrado o abierto);",
+                    "• El Tren Mexicano (comunitario con marcador neutro — solo 1 por ronda);",
+                    "• Tren Ajeno Abierto (cualquier tren marcado como público)."
                 )
             ),
             ManualCardData(
                 tabIndex = 2,
-                title = "5.2 Si no puedes jugar, roba 1 ficha",
-                topic = "robo pasar abrir tren marcador cerrar privado",
+                title = "5. Robo (Pozo) y Marcador de Tren",
+                topic = "robo pozo marcador abrir cerrar tren",
                 bullets = listOf(
-                    "Roba 1 ficha del pozo. Si sirve, juégala de inmediato.",
-                    "Si no sirve, quédatela y pon un marcador indicando que tu tren está público (abierto para otros).",
-                    "Para cerrarlo y volverlo privado, juega una ficha en tu tren en un turno futuro y retira el marcador."
-                )
-            ),
-            ManualCardData(
-                tabIndex = 2,
-                title = "5.4 Cómo funcionan los trenes públicos",
-                topic = "robo publico privado dueño otro jugador",
-                bullets = listOf(
-                    "El Tren Mexicano siempre es público y no necesita marcador.",
-                    "El tren marcado como público de otro jugador acepta jugadas de cualquiera, sin necesidad de un Tren Mexicano independiente.",
-                    "Jugar en el tren público de otra persona no lo convierte en tuyo: solo vuelve a ser privado cuando su dueño juegue en él."
+                    "Sin ficha válida: roba 1 sola ficha del pozo.",
+                    "Si sirve: juégala de inmediato; tu tren sigue cerrado.",
+                    "Si no sirve: guárdala y coloca el marcador abriendo tu tren a los demás.",
+                    "Retirar marcador: solo cuando juegues una ficha válida en tu propio tren en un turno futuro."
                 )
             ),
             ManualCardData(
                 tabIndex = 3,
-                title = "5.3 Regla Especial para Dobles",
-                topic = "dobles cubrir ultima ficha",
+                title = "6. Regla de los Dobles (Satisfacer el Doble)",
+                topic = "dobles satisfacer cubrir jugada extra robo",
                 bullets = listOf(
-                    "Al jugar un doble, debes jugar inmediatamente 1 ficha más (no doble) para \"cubrirlo\".",
-                    "Si no puedes cubrirlo, roba 1 ficha. Si sirve, cúbrelo; si no, termina tu turno y tu tren queda abierto.",
-                    "Excepción: si el doble es tu última ficha, la ronda termina de inmediato y no hace falta cubrirlo."
+                    "Jugada Extra: al jugar un doble debes jugar inmediatamente una 2ª ficha para cubrirlo.",
+                    "Si no tienes: roba 1 ficha. Si sirve, cúbrelo; si no, marca tu tren abierto y pasa."
                 )
             ),
             ManualCardData(
                 tabIndex = 3,
-                title = "Doble Abierto (Prioridad Obligatoria)",
-                topic = "dobles abierto prioridad bloquear",
+                title = "Obligación de Cobertura (Doble Abierto)",
+                topic = "dobles abierto obligacion prioridad",
                 bullets = listOf(
-                    "Cuando un doble queda sin cubrir, permanece \"abierto\".",
-                    "Los siguientes jugadores están obligados a intentar cubrirlo primero y no pueden jugar en otras líneas.",
-                    "Quien no pueda cubrir roba 1 ficha; si tampoco puede, abre su propio tren hasta que alguien lo cubra."
+                    "Si un doble queda abierto, el siguiente jugador está obligado a cubrirlo.",
+                    "Si no puede, roba 1; si sigue sin poder, abre su tren y pasa.",
+                    "El doble debe cubrirse antes de jugar en cualquier otro tren."
                 )
             ),
             ManualCardData(
                 tabIndex = 4,
-                title = "6. Fin de la Ronda",
-                topic = "fin ronda salir puntos penalizacion",
+                title = "7. Fin de la Ronda y Puntuación",
+                topic = "fin ronda domino bloqueado puntos doble cero 50 ganador 13",
                 bullets = listOf(
-                    "Cuando alguien juega la última ficha de su mano, la ronda termina de inmediato.",
-                    "Ese jugador marca 0 puntos; los demás suman los puntos de las fichas restantes."
-                )
-            ),
-            ManualCardData(
-                tabIndex = 4,
-                title = "Victoria Final",
-                topic = "fin victoria ganador menos puntos 13 rondas",
-                bullets = listOf(
-                    "Con el juego doble-12 son 13 rondas (del doble-12 al doble-0).",
-                    "Tras la última ronda, gana quien tenga la menor suma total."
+                    "La ronda termina cuando alguien se queda sin fichas (\"¡Dominó!\") o cuando el pozo se acaba y nadie puede jugar.",
+                    "Quien salió marca 0; los demás suman los puntos restantes.",
+                    "Doble Cero (0-0): vale 50 puntos oficialmente (o 0 en variantes).",
+                    "Ganador: menor puntaje acumulado tras las 13 rondas."
                 )
             ),
             ManualCardData(
                 tabIndex = 5,
-                title = "P: ¿El juego es en sentido horario o antihorario?",
-                topic = "faq sentido horario antihorario direccion",
-                bullets = listOf(
-                    "Generalmente horario, aunque varía según el grupo o región. Confírmalo antes de empezar (el dominó latino tradicional suele ser antihorario)."
-                )
+                title = "P: ¿Cuántas fichas recibo al inicio?",
+                topic = "faq mano inicial 15 12 11",
+                bullets = listOf("Doble-12: 2–4 jugadores = 15 fichas; 5–6 = 12; 7–8 = 11.")
             ),
             ManualCardData(
                 tabIndex = 5,
-                title = "P: Si nadie tiene el doble, ¿cuántas fichas robo?",
-                topic = "faq apertura robar cuantas veces doble",
-                bullets = listOf(
-                    "Solo 1 ficha por turno. En la apertura todos roban 1 por turno hasta encontrar un doble. Durante la partida también se roba solo 1."
-                )
+                title = "P: ¿Cuántos Trenes Mexicanos puede haber?",
+                topic = "faq tren mexicano unico",
+                bullets = listOf("Solo 1 Tren Mexicano por ronda, con marcador neutro.")
             ),
             ManualCardData(
                 tabIndex = 5,
-                title = "P: Si robo 1 ficha y no puedo jugar, ¿quedo público?",
-                topic = "faq robar abrir tren publico",
-                bullets = listOf(
-                    "Sí. Marcas tu tren como público (abierto) y pasas el turno. El Tren Mexicano siempre es público."
-                )
+                title = "P: ¿Cuánto vale el Doble Cero (0-0)?",
+                topic = "faq doble cero 50 puntos",
+                bullets = listOf("Oficialmente 50 puntos (0 en algunas variantes).")
             ),
             ManualCardData(
                 tabIndex = 5,
-                title = "P: Tras jugar un doble, ¿cuántas fichas más juego?",
-                topic = "faq doble cubrir ultima ficha",
-                bullets = listOf(
-                    "1 ficha más (no doble) para cubrirlo. Si no puedes, robas 1; si tampoco sirve, tu tren queda abierto. Excepción: si el doble es tu última ficha, la ronda acaba al instante."
-                )
+                title = "P: ¿Cómo funciona el primer turno?",
+                topic = "faq apertura moderna clasica",
+                bullets = listOf("Moderna: 1 ficha. Clásica (1994): todas las fichas conectadas posibles.")
             ),
             ManualCardData(
                 tabIndex = 5,
-                title = "P: ¿Puedo jugar en un tren público antes de salir en el mío?",
-                topic = "faq salida tren publico propio primero",
-                bullets = listOf(
-                    "Sí. No hace falta jugar primero en tu propio tren. Si coincide con un tren público abierto, puedes jugar directo en él."
-                )
+                title = "P: ¿Cuándo quito el marcador de tren abierto?",
+                topic = "faq marcador quitar cerrar",
+                bullets = listOf("Solo cuando juegues en tu propio tren en una ronda futura.")
             ),
             ManualCardData(
                 tabIndex = 5,
-                title = "P: Sin Tren Mexicano, ¿puedo jugar en el tren abierto de alguien?",
-                topic = "faq tren publico abierto otro jugador",
-                bullets = listOf(
-                    "Sí. Cualquier tren marcado como público acepta jugadas de todos, aunque no exista un Tren Mexicano separado."
-                )
+                title = "P: ¿Qué pasa si queda un doble abierto?",
+                topic = "faq doble abierto obligacion",
+                bullets = listOf("Los siguientes jugadores deben intentar cubrirlo primero antes de jugar en otro tren.")
             ),
             ManualCardData(
                 tabIndex = 5,
-                title = "P: ¿Jugar en el tren público de otro lo vuelve mío?",
-                topic = "faq dueño privado marcador",
-                bullets = listOf(
-                    "No. Sigue siendo de su dueño original y solo vuelve a ser privado cuando el dueño juega en él y quita el marcador."
-                )
+                title = "P: ¿Cuándo termina la ronda?",
+                topic = "faq fin ronda bloqueado",
+                bullets = listOf("Cuando alguien sale o cuando el juego queda bloqueado sin pozo.")
             ),
             ManualCardData(
                 tabIndex = 5,
-                title = "P: ¿Cuántas rondas tiene el juego?",
-                topic = "faq rondas doble 12 ganador puntos",
-                bullets = listOf(
-                    "Son 13 rondas (del doble-12 al doble-0). Gana quien acumule menos puntos."
-                )
-            ),
-            ManualCardData(
-                tabIndex = 5,
-                title = "P: ¿Qué es el \"doble abierto\"?",
-                topic = "faq doble abierto cubrir prioridad",
-                bullets = listOf(
-                    "Es un doble jugado que no pudo cubrirse. Los siguientes jugadores deben intentar cubrirlo primero antes de jugar en cualquier otro tren."
-                )
+                title = "P: ¿Quién gana la partida?",
+                topic = "faq ganador menos puntos 13",
+                bullets = listOf("Quien tenga menos puntos acumulados tras las 13 rondas.")
             )
         )
     )
 }
 
-/**
- * Manual completo em tela cheia e totalmente localizado (PT / EN / ES).
- */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun QuickManualBottomSheet(
