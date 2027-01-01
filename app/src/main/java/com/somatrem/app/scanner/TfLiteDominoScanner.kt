@@ -69,12 +69,9 @@ class TfLiteDominoScanner(private val context: Context) : DominoTileScanner {
     override suspend fun scan(bitmap: Bitmap): DominoScanResult = withContext(Dispatchers.Default) {
         val modelBuffer = loadModelBuffer()
         if (modelBuffer == null) {
-            return@withContext DominoScanResult(
-                detectedTileValues = emptyList(),
-                totalPoints = 0,
-                confidence = 0f,
-                message = "Runtime TFLite ativo, mas nenhum arquivo 'domino_detector.tflite' está presente ainda. Importe um modelo ou use Pedras / Alto Contraste.",
-                isLowConfidence = true,
+            val fallback = TileSegmentedDominoScanner().scan(bitmap)
+            return@withContext fallback.copy(
+                message = "Sem modelo .tflite instalado — contagem automática offline: ${fallback.totalPoints} ponto(s). ${fallback.message}",
                 needsModelFile = true,
                 engineUsed = ScanEngineMode.TFLITE_LOCAL
             )

@@ -138,4 +138,77 @@ class PipCountingEngineTest {
         val (brightPx, bW, bH) = renderSyntheticTileScene(6, 6, brightnessShift = 25, noiseAmplitude = 10)
         assertEquals(12, PipCountingEngine.countPips(brightPx, bW, bH).pips.size)
     }
+
+    @Test
+    fun orangeAndPurpleOnLightTable_countsNineteen() {
+        val width = 480
+        val height = 320
+        val pixels = IntArray(width * height) { 0xFFB0ACA8.toInt() }
+        val tx0 = 70; val tx1 = 410; val ty0 = 80; val ty1 = 240
+        for (y in ty0..ty1) {
+            for (x in tx0..tx1) {
+                pixels[y * width + x] = 0xFFEFECE8.toInt()
+            }
+        }
+        val midX = (tx0 + tx1) / 2
+        for (y in (ty0 + 14)..(ty1 - 14)) {
+            for (x in (midX - 2)..(midX + 2)) {
+                pixels[y * width + x] = 0xFF222222.toInt()
+            }
+        }
+        fun drawPip(cx: Int, cy: Int, r: Int, color: Int) {
+            val r2 = r * r
+            for (y in (cy - r)..(cy + r)) {
+                for (x in (cx - r)..(cx + r)) {
+                    val dx = x - cx; val dy = y - cy
+                    if (dx * dx + dy * dy <= r2) pixels[y * width + x] = color
+                }
+            }
+        }
+        // 10 orange pips (smaller)
+        val leftCoords = listOf(
+            0.14f to 0.14f, 0.38f to 0.14f, 0.62f to 0.14f, 0.86f to 0.14f,
+            0.14f to 0.50f, 0.86f to 0.50f,
+            0.14f to 0.86f, 0.38f to 0.86f, 0.62f to 0.86f, 0.86f to 0.86f
+        )
+        leftCoords.forEach { (nx, ny) ->
+            drawPip((tx0 + 24 + nx * (midX - tx0 - 48)).toInt(), (ty0 + 26 + ny * (ty1 - ty0 - 52)).toInt(), 7, 0xFFDC7819.toInt())
+        }
+        // 9 purple pips (larger, with small glare highlight)
+        val rightCoords = listOf(
+            0.16f to 0.16f, 0.50f to 0.16f, 0.84f to 0.16f,
+            0.16f to 0.50f, 0.50f to 0.50f, 0.84f to 0.50f,
+            0.16f to 0.84f, 0.50f to 0.84f, 0.84f to 0.84f
+        )
+        rightCoords.forEach { (nx, ny) ->
+            val cx = (midX + 26 + nx * (tx1 - midX - 52)).toInt()
+            val cy = (ty0 + 26 + ny * (ty1 - ty0 - 52)).toInt()
+            drawPip(cx, cy, 11, 0xFF5A3296.toInt())
+            drawPip(cx - 3, cy - 3, 2, 0xFFEFECE8.toInt())
+        }
+        assertEquals(19, PipCountingEngine.countPips(pixels, width, height).pips.size)
+    }
+
+    @Test
+    fun touchingPips_areSplitAndCountedAccurately() {
+        val width = 320
+        val height = 240
+        val pixels = IntArray(width * height) { 0xFFF2EFE8.toInt() }
+        fun drawPip(cx: Int, cy: Int, r: Int, color: Int) {
+            val r2 = r * r
+            for (y in (cy - r)..(cy + r)) {
+                for (x in (cx - r)..(cx + r)) {
+                    val dx = x - cx; val dy = y - cy
+                    if (dx * dx + dy * dy <= r2) pixels[y * width + x] = color
+                }
+            }
+        }
+        // Two touching orange pips (distance = 21 with r = 12)
+        drawPip(100, 120, 12, 0xFFDC7819.toInt())
+        drawPip(121, 120, 12, 0xFFDC7819.toInt())
+        // Plus two separate pips for reference
+        drawPip(200, 90, 12, 0xFFDC7819.toInt())
+        drawPip(200, 150, 12, 0xFFDC7819.toInt())
+        assertEquals(4, PipCountingEngine.countPips(pixels, width, height).pips.size)
+    }
 }

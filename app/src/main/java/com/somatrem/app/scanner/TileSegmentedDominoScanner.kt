@@ -157,6 +157,8 @@ class TileSegmentedDominoScanner(
             sat[i] = if (mx == 0) 0 else ((mx - mn) * 255) / mx
         }
         val meanLum = (lumSum / total.coerceAtLeast(1)).toInt()
+        // Em mesas claras/bege, o contraste global com a pedra é baixo — delega direto ao motor v2 na foto inteira
+        if (meanLum >= 145) return emptyList()
         val brightThreshold = (meanLum + 18).coerceIn(135, 205)
 
         val mask = BooleanArray(total)
@@ -230,7 +232,7 @@ class TileSegmentedDominoScanner(
                 }
 
                 if (area < minTileArea || area > maxTileArea) continue
-                val pad = 6
+                val pad = 14
                 boxes.add(
                     Rect(
                         (minX - pad).coerceAtLeast(0),

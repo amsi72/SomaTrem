@@ -1,5 +1,8 @@
 package com.somatrem.app.scanner
 
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sqrt
@@ -18,16 +21,26 @@ data class PipEngineResult(
 
 /**
  * Motor determinístico e independente de câmera para contagem de pips de dominó.
- * Calibrado com fotos reais de dominó duplo-12 (pips pretos e coloridos densos).
  *
- * Correções críticas aplicadas:
- * 1. Saturação calculada no sinal nítido (sem blur) com limiar >= 88 para não fundir pips vizinhos.
- * 2. Luminância suavizada 3×3 apenas para rejeitar ruído ISO na detecção de pips escuros (Sauvola).
- * 3. Verificação de anel brilhante ajustada para pips densos (9, 10, 11, 12) onde o vizinho fica próximo.
- * 4. Janela de área mediana ampliada (0.25x..3.20x) para suportar no mesmo dominó pips laranja/amarelo
- *    (núcleo saturado menor) e pips roxo/azul/preto (área maior).
+ * Arquitetura v2 (independente de câmera, exposição, balanço de branco e cor dos pips):
+ * 1. Estimativa local do branco/marfim da pedra em grade grossa (P82–P100 com viés neutro),
+ *    interpolada bilinearmente — imune a aglomerações densas (9..12 pips) e sombras de mesa.
+ * 2. Distância perceptual por pixel (RGB ponderado + queda de luminância nítida + canais
+ *    oponentes R-G e Y-B), sem borramento de croma para impedir que a subamostragem JPEG 4:2:0
+ *    funda pips laranja/vermelhos vizinhos.
+ * 3. Detecção de componentes conexos com:
+ *    - Validação de círculo único + anel claro ao redor (pips de 0 a 12 em qualquer cor, incluindo amarelo).
+ *    - Divisor automático por Transformada de Distância (Chamfer DT) + pico de queda de luminância
+ *      para separar 2 ou 3 pips encostados ou ligeiramente fundidos.
+ * 4. Filtro mediano em duas camadas: aceita pips coloridos menores junto a pips escuros maiores
+ *    na mesma pedra (0.25x..3.20x) enquanto bloqueia falsos picos de sombra de borda/chanfro.
  */
 object PipCountingEngine {
+
+    private data class CandidateEntry(
+        val pip: DetectedPip,
+        val fromSplit: Boolean
+    )
 
     fun countPips(argbPixels: IntArray, width: Int, height: Int): PipEngineResult {
         if (width < 24 || height < 24 || argbPixels.size < width * height) {
@@ -35,132 +48,176 @@ object PipCountingEngine {
         }
         val total = width * height
 
-        // 1. Extrai luminância e saturação brutas (saturação nítida evita fusão de pips coloridos vizinhos)
-        val rawLum = FloatArray(total)
+        // 1. Extrai canais RGB, luminância nítida e saturação
+        val rArr = FloatArray(total)
+        val gArr = FloatArray(total)
+        val bArr = FloatArray(total)
+        val lumRaw = FloatArray(total)
         val sat = IntArray(total)
+
         for (i in 0 until total) {
             val p = argbPixels[i]
             val r = (p ushr 16) and 0xFF
             val g = (p ushr 8) and 0xFF
             val b = p and 0xFF
-            rawLum[i] = 0.299f * r + 0.587f * g + 0.114f * b
+            rArr[i] = r.toFloat()
+            gArr[i] = g.toFloat()
+            bArr[i] = b.toFloat()
+            lumRaw[i] = 0.299f * r + 0.587f * g + 0.114f * b
             val mx = max(r, max(g, b))
             val mn = min(r, min(g, b))
             sat[i] = if (mx == 0) 0 else ((mx - mn) * 255) / mx
         }
 
-        // 2. Suavização 3×3 apenas na luminância (contra ruído ISO e sharpening)
-        val blurredLum = boxBlur3x3(rawLum, width, height)
+        // 2. Fundo claro local em grade grossa (P82–P100 neutro-brilhante)
+        val cell = (min(width, height) / 10).coerceAtLeast(24)
+        val gw = ((width + cell - 1) / cell).coerceAtLeast(1)
+        val gh = ((height + cell - 1) / cell).coerceAtLeast(1)
+        val bgR = FloatArray(gw * gh)
+        val bgG = FloatArray(gw * gh)
+        val bgB = FloatArray(gw * gh)
+        val sampleStep = (cell / 12).coerceAtLeast(1)
 
-        // 3. Normalização de contraste por percentil (P2–P98)
-        val lum = normalizeByPercentiles(blurredLum)
-
-        // 4. Imagens integrais de luminância e luminância² para média/Sauvola O(1)
-        val stride = width + 1
-        val integral = DoubleArray(stride * (height + 1))
-        val integralSq = DoubleArray(stride * (height + 1))
-        for (y in 1..height) {
-            var rowSum = 0.0
-            var rowSqSum = 0.0
-            val srcRow = (y - 1) * width
-            val dstRow = y * stride
-            val prevRow = (y - 1) * stride
-            for (x in 1..width) {
-                val v = lum[srcRow + (x - 1)].toDouble()
-                rowSum += v
-                rowSqSum += v * v
-                integral[dstRow + x] = integral[prevRow + x] + rowSum
-                integralSq[dstRow + x] = integralSq[prevRow + x] + rowSqSum
+        val scores = ArrayList<Long>((cell / sampleStep + 2) * (cell / sampleStep + 2))
+        for (gy in 0 until gh) {
+            val y0 = gy * cell
+            val y1 = min(height, y0 + cell)
+            for (gx in 0 until gw) {
+                val x0 = gx * cell
+                val x1 = min(width, x0 + cell)
+                scores.clear()
+                var y = y0
+                while (y < y1) {
+                    val row = y * width
+                    var x = x0
+                    while (x < x1) {
+                        val idx = row + x
+                        // Favorece pixels claros e neutros (superfície da pedra, não pips coloridos)
+                        val scoreInt = ((lumRaw[idx] - sat[idx] * 0.22f) * 10f).toInt().coerceIn(-5000, 5000) + 5000
+                        scores.add((scoreInt.toLong() shl 32) or (idx.toLong() and 0xFFFFFFFFL))
+                        x += sampleStep
+                    }
+                    y += sampleStep
+                }
+                if (scores.isEmpty()) continue
+                scores.sort()
+                val startIdx = (scores.size * 0.82f).toInt().coerceIn(0, scores.size - 1)
+                var sr = 0f
+                var sg = 0f
+                var sb = 0f
+                var cnt = 0
+                for (k in startIdx until scores.size) {
+                    val pxIdx = (scores[k] and 0xFFFFFFFFL).toInt()
+                    sr += rArr[pxIdx]
+                    sg += gArr[pxIdx]
+                    sb += bArr[pxIdx]
+                    cnt++
+                }
+                val gIdx = gy * gw + gx
+                val inv = if (cnt > 0) 1f / cnt else 0f
+                bgR[gIdx] = sr * inv
+                bgG[gIdx] = sg * inv
+                bgB[gIdx] = sb * inv
             }
         }
 
-        val minDim = min(width, height)
-        val winRadius = (minDim / 18).coerceIn(14, 42)
-        val marginX = (width * 0.02f).toInt().coerceAtLeast(2)
-        val marginY = (height * 0.02f).toInt().coerceAtLeast(2)
-
-        // 5. Máscara de candidatos (pips escuros via Sauvola + pips coloridos com saturação >= 88)
+        // 3. Mapa de distância perceptual contra o fundo claro interpolado bilinearmente
+        val lumDrop = FloatArray(total)
         val candidateMask = BooleanArray(total)
-        val sauvolaK = 0.25
-        val sauvolaR = 128.0
+        val marginX = (width * 0.015f).toInt().coerceAtLeast(2)
+        val marginY = (height * 0.015f).toInt().coerceAtLeast(2)
 
-        for (y in marginY until height - marginY) {
-            val y0 = (y - winRadius).coerceAtLeast(0)
-            val y1 = (y + winRadius).coerceAtMost(height - 1)
-            val rowOff = y * width
-            for (x in marginX until width - marginX) {
-                val x0 = (x - winRadius).coerceAtLeast(0)
-                val x1 = (x + winRadius).coerceAtMost(width - 1)
-                val count = ((x1 - x0 + 1) * (y1 - y0 + 1)).toDouble()
+        for (y in 0 until height) {
+            val fy = y.toFloat() / cell - 0.5f
+            val gy0 = floor(fy).toInt().coerceIn(0, gh - 1)
+            val gy1 = (gy0 + 1).coerceAtMost(gh - 1)
+            val wy = (fy - gy0).coerceIn(0f, 1f)
+            val invWy = 1f - wy
+            val row = y * width
+            val inY = y in marginY until (height - marginY)
 
-                val sum = integral[(y1 + 1) * stride + (x1 + 1)] -
-                    integral[y0 * stride + (x1 + 1)] -
-                    integral[(y1 + 1) * stride + x0] +
-                    integral[y0 * stride + x0]
-                val sqSum = integralSq[(y1 + 1) * stride + (x1 + 1)] -
-                    integralSq[y0 * stride + (x1 + 1)] -
-                    integralSq[(y1 + 1) * stride + x0] +
-                    integralSq[y0 * stride + x0]
+            for (x in 0 until width) {
+                val fx = x.toFloat() / cell - 0.5f
+                val gx0 = floor(fx).toInt().coerceIn(0, gw - 1)
+                val gx1 = (gx0 + 1).coerceAtMost(gw - 1)
+                val wx = (fx - gx0).coerceIn(0f, 1f)
+                val invWx = 1f - wx
 
-                val mean = sum / count
-                // Ignora áreas de fundo escuro fora das pedras claras de dominó
-                if (mean < 110.0) continue
+                val i00 = gy0 * gw + gx0
+                val i10 = gy0 * gw + gx1
+                val i01 = gy1 * gw + gx0
+                val i11 = gy1 * gw + gx1
 
-                val variance = (sqSum / count - mean * mean).coerceAtLeast(0.0)
-                val stdDev = sqrt(variance)
-                val threshold = mean * (1.0 + sauvolaK * (stdDev / sauvolaR - 1.0))
+                val w00 = invWx * invWy
+                val w10 = wx * invWy
+                val w01 = invWx * wy
+                val w11 = wx * wy
 
-                val idx = rowOff + x
-                val curLum = rawLum[idx].toDouble()
-                val curNormLum = lum[idx].toDouble()
-                val curSat = sat[idx]
+                val br = w00 * bgR[i00] + w10 * bgR[i10] + w01 * bgR[i01] + w11 * bgR[i11]
+                val bg = w00 * bgG[i00] + w10 * bgG[i10] + w01 * bgG[i01] + w11 * bgG[i11]
+                val bb = w00 * bgB[i00] + w10 * bgB[i10] + w01 * bgB[i01] + w11 * bgB[i11]
+                val bl = 0.299f * br + 0.587f * bg + 0.114f * bb
 
-                val isDarkPip = curNormLum < threshold && curNormLum < (mean - 25.0)
-                val isColoredPip = curSat >= 88 && curLum < (mean + 15.0)
+                val idx = row + x
+                if (bl < 105f) continue
 
-                if (isDarkPip || isColoredPip) {
+                val dl = bl - lumRaw[idx]
+                lumDrop[idx] = dl
+                if (!inY || x < marginX || x >= width - marginX || dl < -15f) continue
+
+                val r = rArr[idx]
+                val g = gArr[idx]
+                val b = bArr[idx]
+                val dr = br - r
+                val dg = bg - g
+                val db = bb - b
+
+                val cdist = sqrt(0.30f * dr * dr + 0.50f * dg * dg + 0.20f * db * db)
+                val rgDiff = abs((r - g) - (br - bg))
+                val ybDiff = abs(0.5f * (r + g) - b - (0.5f * (br + bg) - bb))
+                val chromaD = sqrt(rgDiff * rgDiff + ybDiff * ybDiff)
+                val dist = 0.72f * cdist + 0.45f * max(0f, dl) + 0.28f * chromaD
+
+                if ((dist >= 56f && dl >= 26f) || (dist >= 78f && dl >= 10f)) {
                     candidateMask[idx] = true
                 }
             }
         }
 
-        // 6. Componentes conexos (BFS iterativo) com validação geométrica
+        // 4. Componentes conexos (BFS) + divisor automático por Chamfer DT para pips encostados
         val visited = BooleanArray(total)
         val queue = IntArray(total)
         val minArea = max(16, (total * 0.00007f).toInt())
-        val maxArea = max(minArea + 24, (total * 0.0080f).toInt())
+        val maxArea = max(minArea + 24, (total * 0.015f).toInt())
 
-        val candidates = ArrayList<DetectedPip>()
+        val entries = ArrayList<CandidateEntry>()
+        var rejectedBlobs = 0
 
         for (y in marginY until height - marginY) {
             val rowOff = y * width
             for (x in marginX until width - marginX) {
-                val idx = rowOff + x
-                if (!candidateMask[idx] || visited[idx]) continue
+                val startIdx = rowOff + x
+                if (!candidateMask[startIdx] || visited[startIdx]) continue
 
                 var head = 0
                 var tail = 0
-                queue[tail++] = idx
-                visited[idx] = true
+                queue[tail++] = startIdx
+                visited[startIdx] = true
 
-                var area = 0
                 var minX = x
                 var maxX = x
                 var minY = y
                 var maxY = y
                 var sumX = 0L
                 var sumY = 0L
-                var lumSum = 0.0
                 var touchesBorder = false
 
                 while (head < tail) {
                     val cur = queue[head++]
                     val cy = cur / width
                     val cx = cur % width
-                    area++
                     sumX += cx
                     sumY += cy
-                    lumSum += lum[cur]
                     if (cx < minX) minX = cx
                     if (cx > maxX) maxX = cx
                     if (cy < minY) minY = cy
@@ -199,131 +256,248 @@ object PipCountingEngine {
                     }
                 }
 
-                if (touchesBorder || area < minArea || area > maxArea) continue
+                val area = tail
+                if (touchesBorder || area < minArea || area > maxArea) {
+                    rejectedBlobs++
+                    continue
+                }
 
                 val bw = (maxX - minX + 1).coerceAtLeast(1)
                 val bh = (maxY - minY + 1).coerceAtLeast(1)
                 val aspect = max(bw, bh).toFloat() / min(bw, bh).toFloat()
                 val fillRatio = area.toFloat() / (bw * bh).toFloat()
 
-                // Círculo ideal: aspect=1.0, fillRatio≈0.785. Rejeita divisórias longas e ruído irregular.
-                if (aspect > 1.72f || fillRatio !in 0.44f..0.97f) continue
-
-                val cx = sumX.toFloat() / area
-                val cy = sumY.toFloat() / area
-                val radius = (bw + bh) / 4f
-                val blobMeanLum = (lumSum / area).toFloat()
-
-                // Anel calibrado para pips densos (9..12) sem rejeitar pontos próximos
-                if (!hasBrightSurroundingRing(lum, sat, width, height, cx, cy, radius, blobMeanLum)) {
+                // Rejeita barras divisórias muito longas
+                if (aspect > 3.55f) {
+                    rejectedBlobs++
                     continue
                 }
 
-                candidates.add(DetectedPip(cx = cx, cy = cy, radius = radius, area = area))
+                if (aspect <= 1.65f && fillRatio in 0.42f..0.98f) {
+                    val cx = sumX.toFloat() / area
+                    val cy = sumY.toFloat() / area
+                    val radius = (bw + bh) / 4f
+                    if (hasBrightSurroundingRing(candidateMask, lumRaw, width, height, cx, cy, radius, 1.32f, 2.5f)) {
+                        entries.add(CandidateEntry(DetectedPip(cx, cy, radius, area), fromSplit = false))
+                    } else {
+                        rejectedBlobs++
+                    }
+                } else if (fillRatio >= 0.48f) {
+                    val splitPips = splitTouchingPips(
+                        queue = queue,
+                        count = area,
+                        minX = minX,
+                        minY = minY,
+                        bw = bw,
+                        bh = bh,
+                        imgWidth = width,
+                        imgHeight = height,
+                        candidateMask = candidateMask,
+                        lumRaw = lumRaw,
+                        lumDrop = lumDrop
+                    )
+                    if (splitPips.isNotEmpty()) {
+                        for (pip in splitPips) {
+                            entries.add(CandidateEntry(pip, fromSplit = true))
+                        }
+                    } else {
+                        rejectedBlobs++
+                    }
+                } else {
+                    rejectedBlobs++
+                }
             }
         }
 
-        // 7. Faixa de área mediana ampliada (suporta pips laranja menores e roxo/azul maiores na mesma pedra)
-        val filtered = if (candidates.size >= 4) {
-            val sortedAreas = candidates.map { it.area }.sorted()
+        // 5. Filtro mediano em duas camadas:
+        //    - Círculos únicos aceitam [0.25x..3.20x] da mediana (laranja pequeno + roxo grande na mesma pedra).
+        //    - Picos oriundos de divisão exigem >= 0.45x da área e >= 0.62x do raio medianos para descartar chanfros.
+        val refEntries = entries.filter { !it.fromSplit }.ifEmpty { entries }
+        val filtered = if (refEntries.size >= 4) {
+            val sortedAreas = refEntries.map { it.pip.area }.sorted()
             val medianArea = sortedAreas[sortedAreas.size / 2].toFloat()
-            candidates.filter { pip ->
-                pip.area >= medianArea * 0.25f && pip.area <= medianArea * 3.20f
-            }
+            val sortedRadii = refEntries.map { it.pip.radius }.sorted()
+            val medianRadius = sortedRadii[sortedRadii.size / 2]
+
+            entries.filter { entry ->
+                val a = entry.pip.area
+                if (entry.fromSplit) {
+                    a >= medianArea * 0.45f &&
+                        a <= medianArea * 3.20f &&
+                        entry.pip.radius >= medianRadius * 0.62f
+                } else {
+                    a >= medianArea * 0.25f && a <= medianArea * 3.20f
+                }
+            }.map { it.pip }
         } else {
-            candidates
+            entries.map { it.pip }
         }
 
         val ordered = filtered.sortedWith(compareBy<DetectedPip> { (it.cy / 40f).toInt() }.thenBy { it.cx })
 
         val confidence = when {
-            ordered.isEmpty() -> 0.25f
-            candidates.isEmpty() -> 0.25f
+            ordered.isEmpty() -> if (rejectedBlobs <= 2) 0.72f else 0.30f
+            entries.isEmpty() -> 0.25f
             else -> {
-                val consistency = ordered.size.toFloat() / candidates.size.toFloat()
-                (0.50f + consistency * 0.42f).coerceIn(0.35f, 0.92f)
+                val consistency = ordered.size.toFloat() / entries.size.toFloat()
+                (0.55f + consistency * 0.38f).coerceIn(0.35f, 0.93f)
             }
         }
 
         return PipEngineResult(pips = ordered, confidence = confidence)
     }
 
-    private fun boxBlur3x3(src: FloatArray, width: Int, height: Int): FloatArray {
-        val dst = FloatArray(src.size)
-        for (y in 0 until height) {
-            val y0 = (y - 1).coerceAtLeast(0)
-            val y1 = (y + 1).coerceAtMost(height - 1)
-            for (x in 0 until width) {
-                val x0 = (x - 1).coerceAtLeast(0)
-                val x1 = (x + 1).coerceAtMost(width - 1)
-                var sum = 0f
-                var cnt = 0
-                for (ny in y0..y1) {
-                    val row = ny * width
-                    for (nx in x0..x1) {
-                        sum += src[row + nx]
-                        cnt++
+    private fun splitTouchingPips(
+        queue: IntArray,
+        count: Int,
+        minX: Int,
+        minY: Int,
+        bw: Int,
+        bh: Int,
+        imgWidth: Int,
+        imgHeight: Int,
+        candidateMask: BooleanArray,
+        lumRaw: FloatArray,
+        lumDrop: FloatArray
+    ): List<DetectedPip> {
+        val lw = bw + 2
+        val lh = bh + 2
+        val localSize = lw * lh
+        val grid = BooleanArray(localSize)
+        val dt = FloatArray(localSize)
+
+        for (i in 0 until count) {
+            val cur = queue[i]
+            val py = cur / imgWidth
+            val px = cur % imgWidth
+            val li = (py - minY + 1) * lw + (px - minX + 1)
+            grid[li] = true
+            dt[li] = 1_000_000f
+        }
+
+        // Transformada de distância Chamfer (ida e volta)
+        for (y in 1 until lh - 1) {
+            val row = y * lw
+            for (x in 1 until lw - 1) {
+                val i = row + x
+                if (!grid[i]) continue
+                var d = dt[i]
+                d = min(d, dt[i - 1] + 1f)
+                d = min(d, dt[i - lw] + 1f)
+                d = min(d, dt[i - lw - 1] + 1.414f)
+                d = min(d, dt[i - lw + 1] + 1.414f)
+                dt[i] = d
+            }
+        }
+        var maxDt = 0f
+        for (y in lh - 2 downTo 1) {
+            val row = y * lw
+            for (x in lw - 2 downTo 1) {
+                val i = row + x
+                if (!grid[i]) continue
+                var d = dt[i]
+                d = min(d, dt[i + 1] + 1f)
+                d = min(d, dt[i + lw] + 1f)
+                d = min(d, dt[i + lw + 1] + 1.414f)
+                d = min(d, dt[i + lw - 1] + 1.414f)
+                dt[i] = d
+                if (d > maxDt) maxDt = d
+            }
+        }
+
+        if (maxDt < 3.5f) return emptyList()
+
+        // Combina distância geométrica com profundidade de luminância para separar círculos encostados
+        val scoreMap = FloatArray(localSize)
+        for (y in 1 until lh - 1) {
+            val row = y * lw
+            val gy = minY + y - 1
+            val imgRow = gy * imgWidth
+            for (x in 1 until lw - 1) {
+                val i = row + x
+                if (!grid[i]) continue
+                val gx = minX + x - 1
+                scoreMap[i] = dt[i] * (0.5f + max(0f, lumDrop[imgRow + gx]) / 100f)
+            }
+        }
+
+        data class Peak(val score: Float, val lx: Int, val ly: Int, val rad: Float)
+
+        val candidates = ArrayList<Peak>()
+        val minPeakDt = maxDt * 0.50f
+        for (y in 1 until lh - 1) {
+            val row = y * lw
+            for (x in 1 until lw - 1) {
+                val i = row + x
+                if (dt[i] < minPeakDt) continue
+                val valScore = scoreMap[i]
+                var isMax = true
+                for (dy in -2..2) {
+                    val ny = y + dy
+                    if (ny !in 0 until lh) continue
+                    val nRow = ny * lw
+                    for (dx in -2..2) {
+                        if (dx == 0 && dy == 0) continue
+                        val nx = x + dx
+                        if (nx !in 0 until lw) continue
+                        if (scoreMap[nRow + nx] > valScore) {
+                            isMax = false
+                            break
+                        }
                     }
+                    if (!isMax) break
                 }
-                dst[y * width + x] = sum / cnt
+                if (isMax) {
+                    candidates.add(Peak(valScore, x, y, dt[i]))
+                }
             }
         }
-        return dst
-    }
+        candidates.sortByDescending { it.score }
 
-    private fun normalizeByPercentiles(src: FloatArray): FloatArray {
-        val hist = IntArray(256)
-        for (v in src) {
-            val bin = v.toInt().coerceIn(0, 255)
-            hist[bin]++
+        val supR = max(4, (maxDt * 1.15f).toInt())
+        val supR2 = supR * supR
+        val selected = ArrayList<Peak>()
+        for (cand in candidates) {
+            var farEnough = true
+            for (sel in selected) {
+                val dx = cand.lx - sel.lx
+                val dy = cand.ly - sel.ly
+                if (dx * dx + dy * dy < supR2) {
+                    farEnough = false
+                    break
+                }
+            }
+            if (farEnough) selected.add(cand)
         }
-        val n = src.size
-        val lowTarget = (n * 0.02f).toInt()
-        val highTarget = (n * 0.98f).toInt()
 
-        var acc = 0
-        var pLow = 0
-        for (i in 0..255) {
-            acc += hist[i]
-            if (acc >= lowTarget) {
-                pLow = i
-                break
+        if (selected.size < 2) return emptyList()
+
+        val result = ArrayList<DetectedPip>(selected.size)
+        for (peak in selected) {
+            val gx = (minX + peak.lx - 1).toFloat()
+            val gy = (minY + peak.ly - 1).toFloat()
+            if (hasBrightSurroundingRing(candidateMask, lumRaw, imgWidth, imgHeight, gx, gy, peak.rad, 1.38f, 3.0f)) {
+                val estArea = (PI * peak.rad * peak.rad).toInt().coerceAtLeast(1)
+                result.add(DetectedPip(cx = gx, cy = gy, radius = peak.rad, area = estArea))
             }
         }
-
-        acc = 0
-        var pHigh = 255
-        for (i in 0..255) {
-            acc += hist[i]
-            if (acc >= highTarget) {
-                pHigh = i
-                break
-            }
-        }
-
-        val span = (pHigh - pLow).coerceAtLeast(1).toFloat()
-        if (span >= 230f) return src
-
-        val dst = FloatArray(src.size)
-        for (i in src.indices) {
-            dst[i] = (((src[i] - pLow) / span) * 255f).coerceIn(0f, 255f)
-        }
-        return dst
+        return if (result.size >= 2) result else emptyList()
     }
 
     private fun hasBrightSurroundingRing(
-        lum: FloatArray,
-        sat: IntArray,
+        candidateMask: BooleanArray,
+        lumRaw: FloatArray,
         width: Int,
         height: Int,
         cx: Float,
         cy: Float,
         radius: Float,
-        blobMeanLum: Float
+        distScale: Float,
+        minPad: Float
     ): Boolean {
-        val ringDist = max(radius * 1.28f, radius + 2.5f)
-        val dx = arrayOf(1f, 0.707f, 0f, -0.707f, -1f, -0.707f, 0f, 0.707f)
-        val dy = arrayOf(0f, 0.707f, 1f, 0.707f, 0f, -0.707f, -1f, -0.707f)
+        val ringDist = max(radius * distScale, radius + minPad)
+        val dx = floatArrayOf(1f, 0.707f, 0f, -0.707f, -1f, -0.707f, 0f, 0.707f)
+        val dy = floatArrayOf(0f, 0.707f, 1f, 0.707f, 0f, -0.707f, -1f, -0.707f)
 
         var brightCount = 0
         var sampledCount = 0
@@ -333,9 +507,7 @@ object PipCountingEngine {
             if (sx < 0 || sy < 0 || sx >= width || sy >= height) continue
             sampledCount++
             val idx = sy * width + sx
-            val nLum = lum[idx]
-            val nSat = sat[idx]
-            if (nLum >= 110f && (nLum > blobMeanLum + 10f || nSat < 50)) {
+            if (!candidateMask[idx] && lumRaw[idx] >= 95f) {
                 brightCount++
             }
         }
