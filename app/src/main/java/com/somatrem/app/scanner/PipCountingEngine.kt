@@ -75,7 +75,7 @@ object PipCountingEngine {
         }
 
         val minDim = min(width, height)
-        val winRadius = (minDim / 24).coerceIn(10, 32)
+        val winRadius = (minDim / 18).coerceIn(14, 42)
         val marginX = (width * 0.02f).toInt().coerceAtLeast(2)
         val marginY = (height * 0.02f).toInt().coerceAtLeast(2)
 
@@ -115,7 +115,7 @@ object PipCountingEngine {
                 val curNormLum = lum[idx].toDouble()
                 val curSat = sat[idx]
 
-                val isDarkPip = curSat < 60 && curNormLum < threshold && curNormLum < (mean - 30.0)
+                val isDarkPip = curNormLum < threshold && curNormLum < (mean - 25.0)
                 val isColoredPip = curSat >= 88 && curLum < (mean + 15.0)
 
                 if (isDarkPip || isColoredPip) {
