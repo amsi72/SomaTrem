@@ -273,7 +273,7 @@ object PipCountingEngine {
                     continue
                 }
 
-                if (aspect <= 1.85f && fillRatio in 0.42f..0.98f) {
+                if (aspect <= 1.65f && fillRatio in 0.42f..0.98f) {
                     val cx = sumX.toFloat() / area
                     val cy = sumY.toFloat() / area
                     val radius = (bw + bh) / 4f
