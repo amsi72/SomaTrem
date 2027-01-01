@@ -17,17 +17,15 @@ data class PipEngineResult(
 )
 
 /**
- * Motor determinístico e independente de câmera/dispositivo para contagem de pips de dominó.
- * Sem dependências de Android (Bitmap/Color) para ser testável diretamente na JVM.
+ * Motor determinístico e independente de câmera para contagem de pips de dominó.
+ * Calibrado com fotos reais de dominó duplo-12 (pips pretos e coloridos densos).
  *
- * Pipeline:
- * 1. Luminância + saturação a partir de pixels ARGB
- * 2. Suavização 3×3 contra ruído de sensor e sharpening agressivo
- * 3. Normalização de contraste por percentil (P2–P98) contra exposição/HDR variáveis
- * 4. Imagens integrais (soma e soma dos quadrados) para limiarização adaptativa de Sauvola O(1)
- * 5. Detecção dupla: pips escuros (Sauvola) + pips coloridos (saturação em fundo claro)
- * 6. Validação geométrica (razão de aspecto, preenchimento) + anel brilhante ao redor (8 direções)
- * 7. Filtragem por área mediana para eliminar ruído/sombras e isolar apenas os pontos reais
+ * Correções críticas aplicadas:
+ * 1. Saturação calculada no sinal nítido (sem blur) com limiar >= 88 para não fundir pips vizinhos.
+ * 2. Luminância suavizada 3×3 apenas para rejeitar ruído ISO na detecção de pips escuros (Sauvola).
+ * 3. Verificação de anel brilhante ajustada para pips densos (9, 10, 11, 12) onde o vizinho fica próximo.
+ * 4. Janela de área mediana ampliada (0.25x..3.20x) para suportar no mesmo dominó pips laranja/amarelo
+ *    (núcleo saturado menor) e pips roxo/azul/preto (área maior).
  */
 object PipCountingEngine {
 
@@ -37,7 +35,7 @@ object PipCountingEngine {
         }
         val total = width * height
 
-        // 1. Extrai luminância e saturação brutas
+        // 1. Extrai luminância e saturação brutas (saturação nítida evita fusão de pips coloridos vizinhos)
         val rawLum = FloatArray(total)
         val sat = IntArray(total)
         for (i in 0 until total) {
@@ -51,13 +49,13 @@ object PipCountingEngine {
             sat[i] = if (mx == 0) 0 else ((mx - mn) * 255) / mx
         }
 
-        // 2. Suavização 3×3 contra ruído ISO e sharpening variável entre câmeras
-        val blurred = boxBlur3x3(rawLum, width, height)
+        // 2. Suavização 3×3 apenas na luminância (contra ruído ISO e sharpening)
+        val blurredLum = boxBlur3x3(rawLum, width, height)
 
         // 3. Normalização de contraste por percentil (P2–P98)
-        val lum = normalizeByPercentiles(blurred)
+        val lum = normalizeByPercentiles(blurredLum)
 
-        // 4. Imagens integrais de luminância e luminância² para Sauvola O(1)
+        // 4. Imagens integrais de luminância e luminância² para média/Sauvola O(1)
         val stride = width + 1
         val integral = DoubleArray(stride * (height + 1))
         val integralSq = DoubleArray(stride * (height + 1))
@@ -76,15 +74,14 @@ object PipCountingEngine {
             }
         }
 
-        // Janela local proporcional ao tamanho da imagem (independente da resolução)
         val minDim = min(width, height)
-        val winRadius = (minDim / 30).coerceIn(10, 28)
+        val winRadius = (minDim / 24).coerceIn(10, 32)
         val marginX = (width * 0.02f).toInt().coerceAtLeast(2)
         val marginY = (height * 0.02f).toInt().coerceAtLeast(2)
 
-        // 5. Máscara de candidatos a pip (Sauvola para pretos/escuros + saturação para coloridos)
+        // 5. Máscara de candidatos (pips escuros via Sauvola + pips coloridos com saturação >= 88)
         val candidateMask = BooleanArray(total)
-        val sauvolaK = 0.22
+        val sauvolaK = 0.25
         val sauvolaR = 128.0
 
         for (y in marginY until height - marginY) {
@@ -106,19 +103,20 @@ object PipCountingEngine {
                     integralSq[y0 * stride + x0]
 
                 val mean = sum / count
-                // Ignora áreas de fundo/mesa escura fora das pedras claras de dominó
-                if (mean < 120.0) continue
+                // Ignora áreas de fundo escuro fora das pedras claras de dominó
+                if (mean < 110.0) continue
 
                 val variance = (sqSum / count - mean * mean).coerceAtLeast(0.0)
                 val stdDev = sqrt(variance)
                 val threshold = mean * (1.0 + sauvolaK * (stdDev / sauvolaR - 1.0))
 
                 val idx = rowOff + x
-                val curLum = lum[idx].toDouble()
+                val curLum = rawLum[idx].toDouble()
+                val curNormLum = lum[idx].toDouble()
                 val curSat = sat[idx]
 
-                val isDarkPip = curLum < threshold && curLum < (mean - 18.0)
-                val isColoredPip = mean >= 135.0 && curSat >= 58 && curLum < (mean - 8.0)
+                val isDarkPip = curSat < 60 && curNormLum < threshold && curNormLum < (mean - 30.0)
+                val isColoredPip = curSat >= 88 && curLum < (mean + 15.0)
 
                 if (isDarkPip || isColoredPip) {
                     candidateMask[idx] = true
@@ -126,11 +124,11 @@ object PipCountingEngine {
             }
         }
 
-        // 6. Componentes conexos (BFS iterativo) com validação geométrica e de anel brilhante
+        // 6. Componentes conexos (BFS iterativo) com validação geométrica
         val visited = BooleanArray(total)
         val queue = IntArray(total)
-        val minArea = max(14, (total * 0.000045f).toInt())
-        val maxArea = max(minArea + 24, (total * 0.0042f).toInt())
+        val minArea = max(16, (total * 0.00007f).toInt())
+        val maxArea = max(minArea + 24, (total * 0.0080f).toInt())
 
         val candidates = ArrayList<DetectedPip>()
 
@@ -208,15 +206,15 @@ object PipCountingEngine {
                 val aspect = max(bw, bh).toFloat() / min(bw, bh).toFloat()
                 val fillRatio = area.toFloat() / (bw * bh).toFloat()
 
-                // Círculo ideal: aspect=1.0, fillRatio≈0.785. Rejeita divisórias longas e ruído fino.
-                if (aspect > 1.75f || fillRatio !in 0.44f..0.97f) continue
+                // Círculo ideal: aspect=1.0, fillRatio≈0.785. Rejeita divisórias longas e ruído irregular.
+                if (aspect > 1.72f || fillRatio !in 0.44f..0.97f) continue
 
                 val cx = sumX.toFloat() / area
                 val cy = sumY.toFloat() / area
                 val radius = (bw + bh) / 4f
                 val blobMeanLum = (lumSum / area).toFloat()
 
-                // Verifica anel brilhante ao redor do pip (8 direções) para rejeitar sombras e bordas
+                // Anel calibrado para pips densos (9..12) sem rejeitar pontos próximos
                 if (!hasBrightSurroundingRing(lum, sat, width, height, cx, cy, radius, blobMeanLum)) {
                     continue
                 }
@@ -225,12 +223,12 @@ object PipCountingEngine {
             }
         }
 
-        // 7. Filtragem modal por área mediana (todos os pips de dominó têm tamanho parecido)
+        // 7. Faixa de área mediana ampliada (suporta pips laranja menores e roxo/azul maiores na mesma pedra)
         val filtered = if (candidates.size >= 4) {
             val sortedAreas = candidates.map { it.area }.sorted()
             val medianArea = sortedAreas[sortedAreas.size / 2].toFloat()
             candidates.filter { pip ->
-                pip.area >= medianArea * 0.34f && pip.area <= medianArea * 2.35f
+                pip.area >= medianArea * 0.25f && pip.area <= medianArea * 3.20f
             }
         } else {
             candidates
@@ -323,7 +321,7 @@ object PipCountingEngine {
         radius: Float,
         blobMeanLum: Float
     ): Boolean {
-        val ringDist = max(radius * 1.48f, radius + 3.5f)
+        val ringDist = max(radius * 1.28f, radius + 2.5f)
         val dx = arrayOf(1f, 0.707f, 0f, -0.707f, -1f, -0.707f, 0f, 0.707f)
         val dy = arrayOf(0f, 0.707f, 1f, 0.707f, 0f, -0.707f, -1f, -0.707f)
 
@@ -337,12 +335,11 @@ object PipCountingEngine {
             val idx = sy * width + sx
             val nLum = lum[idx]
             val nSat = sat[idx]
-            // Vizinhança deve ser clara (face da pedra) e mais luminosa que o ponto
-            if (nLum >= 120f && (nLum > blobMeanLum + 14f || (nSat < 55 && nLum > blobMeanLum + 6f))) {
+            if (nLum >= 110f && (nLum > blobMeanLum + 10f || nSat < 50)) {
                 brightCount++
             }
         }
-        if (sampledCount < 6) return false
-        return brightCount >= 6
+        if (sampledCount < 5) return false
+        return brightCount >= 4
     }
 }
