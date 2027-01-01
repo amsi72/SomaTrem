@@ -10,12 +10,11 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * Implementação local 100% offline de [DominoTileScanner] delegando a detecção
- * ao motor independente de câmera [PipCountingEngine] e gerando a imagem anotada
- * com círculos verdes numerados para conferência imediata.
+ * Implementação local 100% offline de alto contraste ([PipCountingEngine]) em alta definição (1600px)
+ * com coordenadas normalizadas para edição interativa por toque direto na foto.
  */
 class LocalPipDominoScanner(
-    private val maxAnalysisDimension: Int = 960
+    private val maxAnalysisDimension: Int = 1600
 ) : DominoTileScanner {
 
     override suspend fun scan(bitmap: Bitmap): DominoScanResult = withContext(Dispatchers.Default) {
@@ -30,55 +29,33 @@ class LocalPipDominoScanner(
             val engineResult = PipCountingEngine.countPips(pixels, width, height)
             val pips = engineResult.pips
             val totalPips = pips.size.coerceIn(0, 999)
+            val minDim = min(width, height).toFloat().coerceAtLeast(1f)
 
-            // Gera imagem anotada com círculos verdes numerados (1, 2, 3...)
+            val normPips = pips.map { pip ->
+                NormalizedPip(
+                    nx = (pip.cx / width).coerceIn(0.005f, 0.995f),
+                    ny = (pip.cy / height).coerceIn(0.005f, 0.995f),
+                    nr = (pip.radius / minDim).coerceIn(0.008f, 0.045f)
+                )
+            }
+
             val annotated = scaled.copy(Bitmap.Config.ARGB_8888, true)
             val canvas = Canvas(annotated)
-            val strokeW = max(2.5f, min(width, height) * 0.0042f)
             val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.parseColor("#00E676")
                 style = Paint.Style.STROKE
-                strokeWidth = strokeW
-            }
-            val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.argb(175, 0, 0, 0)
-                style = Paint.Style.FILL
-            }
-            val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.parseColor("#00E676")
-                textAlign = Paint.Align.CENTER
-                isFakeBoldText = true
-                textSize = max(14f, min(width, height) * 0.020f)
+                strokeWidth = max(2.5f, minDim * 0.0040f)
             }
 
-            pips.forEachIndexed { index, pip ->
-                val r = max(7f, pip.radius * 1.2f)
+            for (pip in pips) {
+                val r = max(6f, pip.radius * 1.15f)
                 canvas.drawCircle(pip.cx, pip.cy, r, strokePaint)
-                val label = (index + 1).toString()
-                val labelY = pip.cy - r - 4f
-                val tw = textPaint.measureText(label)
-                if (labelY - textPaint.textSize > 0f) {
-                    canvas.drawRoundRect(
-                        pip.cx - tw * 0.65f,
-                        labelY - textPaint.textSize * 0.9f,
-                        pip.cx + tw * 0.65f,
-                        labelY + 3f,
-                        4f,
-                        4f,
-                        bgPaint
-                    )
-                    canvas.drawText(label, pip.cx, labelY, textPaint)
-                }
             }
 
             if (scaled !== bitmap) scaled.recycle()
 
             val confidence = engineResult.confidence
-            val message = if (confidence >= 0.55f) {
-                "Pontos detectados: $totalPips (numerados em verde). Confira e ajuste se necessário."
-            } else {
-                "Baixa confiança ($totalPips ponto${if (totalPips == 1) "" else "s"} marcado${if (totalPips == 1) "" else "s"}). Ajuste manualmente ou tire nova foto."
-            }
+            val message = "Alto Contraste: $totalPips ponto(s) marcado(s). Toque num círculo verde para remover ou na foto para adicionar."
 
             DominoScanResult(
                 detectedTileValues = if (totalPips > 0) listOf(totalPips) else emptyList(),
@@ -86,7 +63,9 @@ class LocalPipDominoScanner(
                 confidence = confidence,
                 message = message,
                 isLowConfidence = confidence < 0.55f,
-                annotatedBitmap = annotated
+                annotatedBitmap = annotated,
+                normalizedPips = normPips,
+                engineUsed = ScanEngineMode.GLOBAL_CONTRAST
             )
         } catch (_: Exception) {
             DominoScanResult(
@@ -95,7 +74,8 @@ class LocalPipDominoScanner(
                 confidence = 0.0f,
                 message = "Não foi possível analisar a foto. Informe o valor manualmente.",
                 isLowConfidence = true,
-                annotatedBitmap = null
+                annotatedBitmap = null,
+                engineUsed = ScanEngineMode.GLOBAL_CONTRAST
             )
         }
     }

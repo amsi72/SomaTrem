@@ -44,7 +44,7 @@ data class MainUiState(
     val themeMode: AppThemeMode = AppThemeMode.CLASSIC_LIGHT,
     val language: AppLanguage = AppLanguage.PT,
     val autoUpdateEnabled: Boolean = true,
-    val scanEngineMode: ScanEngineMode = ScanEngineMode.TILE_SEGMENTED,
+    val scanEngineMode: ScanEngineMode = ScanEngineMode.TFLITE_LOCAL,
     val canAddPlayer: Boolean = false,
     val canRemovePlayer: Boolean = false
 )

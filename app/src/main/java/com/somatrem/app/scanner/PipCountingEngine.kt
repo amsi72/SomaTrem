@@ -187,7 +187,7 @@ object PipCountingEngine {
         // 4. Componentes conexos (BFS) + divisor automático por Chamfer DT para pips encostados
         val visited = BooleanArray(total)
         val queue = IntArray(total)
-        val minArea = max(16, (total * 0.00007f).toInt())
+        val minArea = max(10, (total * 0.000028f).toInt())
         val maxArea = max(minArea + 24, (total * 0.015f).toInt())
 
         val entries = ArrayList<CandidateEntry>()
@@ -273,7 +273,7 @@ object PipCountingEngine {
                     continue
                 }
 
-                if (aspect <= 1.65f && fillRatio in 0.42f..0.98f) {
+                if (aspect <= 1.85f && fillRatio in 0.42f..0.98f) {
                     val cx = sumX.toFloat() / area
                     val cy = sumY.toFloat() / area
                     val radius = (bw + bh) / 4f

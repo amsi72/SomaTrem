@@ -211,4 +211,57 @@ class PipCountingEngineTest {
         drawPip(200, 150, 12, 0xFFDC7819.toInt())
         assertEquals(4, PipCountingEngine.countPips(pixels, width, height).pips.size)
     }
+
+    @Test
+    fun multiTileSmallAndEllipticalPips_countAccurately() {
+        val width = 720
+        val height = 540
+        val pixels = IntArray(width * height) { 0xFF4A3D33.toInt() }
+
+        fun drawTileBox(x0: Int, y0: Int, x1: Int, y1: Int) {
+            for (y in y0..y1) {
+                for (x in x0..x1) {
+                    pixels[y * width + x] = 0xFFF3F0EA.toInt()
+                }
+            }
+            val midY = (y0 + y1) / 2
+            for (y in (midY - 2)..(midY + 2)) {
+                for (x in (x0 + 8)..(x1 - 8)) {
+                    pixels[y * width + x] = 0xFF202020.toInt()
+                }
+            }
+        }
+
+        fun drawEllipsePip(cx: Int, cy: Int, rx: Int, ry: Int, color: Int) {
+            for (y in (cy - ry)..(cy + ry)) {
+                for (x in (cx - rx)..(cx + rx)) {
+                    val nx = (x - cx).toFloat() / rx.toFloat()
+                    val ny = (y - cy).toFloat() / ry.toFloat()
+                    if (nx * nx + ny * ny <= 1f && x in 0 until width && y in 0 until height) {
+                        pixels[y * width + x] = color
+                    }
+                }
+            }
+        }
+
+        // Tile 1: 4 orange + 3 purple = 7 (small elliptical pips, rx=5, ry=3 -> aspect ~1.6)
+        drawTileBox(80, 120, 210, 380)
+        listOf(115 to 165, 175 to 165, 115 to 215, 175 to 215).forEach { (x, y) ->
+            drawEllipsePip(x, y, 5, 4, 0xFFE8641B.toInt())
+        }
+        listOf(115 to 285, 145 to 315, 175 to 345).forEach { (x, y) ->
+            drawEllipsePip(x, y, 6, 4, 0xFF6B3FA0.toInt())
+        }
+
+        // Tile 2: 6 yellow + 2 green = 8
+        drawTileBox(300, 120, 430, 380)
+        listOf(335 to 155, 395 to 155, 335 to 190, 395 to 190, 335 to 225, 395 to 225).forEach { (x, y) ->
+            drawEllipsePip(x, y, 5, 4, 0xFFEAB308.toInt())
+        }
+        listOf(335 to 290, 395 to 345).forEach { (x, y) ->
+            drawEllipsePip(x, y, 5, 4, 0xFF1D633A.toInt())
+        }
+
+        assertEquals(15, PipCountingEngine.countPips(pixels, width, height).pips.size)
+    }
 }

@@ -26,7 +26,7 @@ class AppContainer(application: Application) {
     }
 
     val tileSegmentedScanner: DominoTileScanner by lazy {
-        TileSegmentedDominoScanner()
+        TileSegmentedDominoScanner(application)
     }
 
     val globalContrastScanner: DominoTileScanner by lazy {
@@ -44,6 +44,7 @@ class SomaTremApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        com.somatrem.app.scanner.OpenCvDominoHelper.ensureInitialized()
         container = AppContainer(this)
     }
 }

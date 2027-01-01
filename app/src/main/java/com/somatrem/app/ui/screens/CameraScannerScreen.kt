@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Matrix
+import android.graphics.Paint
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -20,11 +21,13 @@ import androidx.camera.view.PreviewView
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -53,6 +56,7 @@ import androidx.compose.material.icons.rounded.FlashOn
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material.icons.rounded.ViewModule
 import androidx.compose.material.icons.rounded.Visibility
@@ -75,6 +79,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -88,11 +93,15 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -101,10 +110,21 @@ import com.somatrem.app.data.model.GameConstants
 import com.somatrem.app.data.model.LocalAppStrings
 import com.somatrem.app.data.model.ScoreCalculator
 import com.somatrem.app.scanner.DominoScanResult
+import com.somatrem.app.scanner.NormalizedPip
 import com.somatrem.app.scanner.ScanEngineMode
 import com.somatrem.app.viewmodel.CameraTarget
 import java.util.Locale
 import java.util.concurrent.Executors
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+// Frações normalizadas exatas da moldura guia dentro do frame 4:3 da câmera
+private const val GUIDE_LEFT_FRAC = 0.04f
+private const val GUIDE_RIGHT_FRAC = 0.96f
+private const val GUIDE_TOP_FRAC = 0.12f
+private const val GUIDE_BOTTOM_FRAC = 0.88f
 
 @Composable
 fun CameraScannerScreen(
@@ -209,9 +229,9 @@ private fun ScanEngineSelectorBar(
         ScanEngineMode.entries.forEach { mode ->
             val selected = mode == selectedMode
             val icon = when (mode) {
+                ScanEngineMode.TFLITE_LOCAL -> Icons.Rounded.Memory
                 ScanEngineMode.TILE_SEGMENTED -> Icons.Rounded.ViewModule
                 ScanEngineMode.GLOBAL_CONTRAST -> Icons.Rounded.Contrast
-                ScanEngineMode.TFLITE_LOCAL -> Icons.Rounded.Memory
             }
             FilterChip(
                 selected = selected,
@@ -258,6 +278,7 @@ private fun CameraPreviewContent(
     var torchEnabled by rememberSaveable { mutableStateOf(false) }
     var hasFlash by remember { mutableStateOf(false) }
     var minZoomRatio by remember { mutableFloatStateOf(1.0f) }
+    // Lente principal nítida (1.0x) por padrão; 0.5x disponível sob toque
     var currentZoomRatio by remember { mutableFloatStateOf(1.0f) }
     var captureError by remember { mutableStateOf<String?>(null) }
 
@@ -314,10 +335,8 @@ private fun CameraPreviewContent(
                         val zoomState = bound.cameraInfo.zoomState.value
                         val minZ = zoomState?.minZoomRatio ?: 1.0f
                         minZoomRatio = minZ
-                        currentZoomRatio = minZ
-                        if (minZ < 0.99f) {
-                            bound.cameraControl.setZoomRatio(minZ)
-                        }
+                        currentZoomRatio = 1.0f
+                        bound.cameraControl.setZoomRatio(1.0f)
                     } catch (_: Exception) {
                         captureError = "Câmera indisponível neste dispositivo."
                     }
@@ -326,22 +345,43 @@ private fun CameraPreviewContent(
             }
         )
 
-        // Moldura guia ampla
+        // Moldura guia alinhada geometricamente à área FIT_CENTER 4:3 do preview (e escurecimento externo)
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val frameW = size.width * 0.94f
-            val frameH = size.height * 0.58f
-            val left = (size.width - frameW) / 2f
-            val top = (size.height - frameH) / 2f
+            val isPortraitCanvas = size.height >= size.width
+            val camAspect = if (isPortraitCanvas) 3f / 4f else 4f / 3f
+            val dispW: Float
+            val dispH: Float
+            if (size.width / size.height.coerceAtLeast(1f) < camAspect) {
+                dispW = size.width
+                dispH = dispW / camAspect
+            } else {
+                dispH = size.height
+                dispW = dispH * camAspect
+            }
+            val offX = (size.width - dispW) * 0.5f
+            val offY = (size.height - dispH) * 0.5f
+
+            val left = offX + dispW * GUIDE_LEFT_FRAC
+            val top = offY + dispH * GUIDE_TOP_FRAC
+            val frameW = dispW * (GUIDE_RIGHT_FRAC - GUIDE_LEFT_FRAC)
+            val frameH = dispH * (GUIDE_BOTTOM_FRAC - GUIDE_TOP_FRAC)
+
+            val maskColor = Color.Black.copy(alpha = 0.42f)
+            drawRect(maskColor, Offset(0f, 0f), Size(size.width, top))
+            drawRect(maskColor, Offset(0f, top + frameH), Size(size.width, (size.height - (top + frameH)).coerceAtLeast(0f)))
+            drawRect(maskColor, Offset(0f, top), Size(left.coerceAtLeast(0f), frameH))
+            drawRect(maskColor, Offset(left + frameW, top), Size((size.width - (left + frameW)).coerceAtLeast(0f), frameH))
+
             drawRoundRect(
-                color = Color.White.copy(alpha = 0.72f),
+                color = Color(0xFF00E676).copy(alpha = 0.88f),
                 topLeft = Offset(left, top),
                 size = Size(frameW, frameH),
                 cornerRadius = CornerRadius(18f, 18f),
-                style = Stroke(width = 3f)
+                style = Stroke(width = 3.5f)
             )
         }
 
-        // Topo: controles + seletor dos 3 modos 100% offline (sem API)
+        // Topo: controles + seletor dos 3 modos 100% offline
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -408,20 +448,16 @@ private fun CameraPreviewContent(
                 darkBackground = true
             )
 
-            if (selectedMode == ScanEngineMode.TFLITE_LOCAL) {
+            if (selectedMode == ScanEngineMode.TFLITE_LOCAL && !hasTfLiteModel) {
                 AssistChip(
                     onClick = onPickTfLiteModel,
                     leadingIcon = { Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                    label = {
-                        Text(
-                            if (hasTfLiteModel) "Modelo .tflite carregado (trocar)" else "Importar modelo .tflite"
-                        )
-                    }
+                    label = { Text("Importar modelo .tflite") }
                 )
             }
         }
 
-        // Rodapé: zoom aberto + instrução + botão de captura
+        // Rodapé: zoom + instrução + botão de captura
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -474,7 +510,7 @@ private fun CameraPreviewContent(
                 shape = RoundedCornerShape(12.dp)
             ) {
                 Text(
-                    text = captureError ?: "100% offline • Modo: ${selectedMode.label} • Enquadre as pedras",
+                    text = captureError ?: "Enquadre apenas as pedras dentro da moldura verde (${selectedMode.label})",
                     style = MaterialTheme.typography.bodyMedium,
                     color = Color.White,
                     textAlign = TextAlign.Center,
@@ -492,9 +528,9 @@ private fun CameraPreviewContent(
                         object : ImageCapture.OnImageCapturedCallback() {
                             override fun onCaptureSuccess(image: ImageProxy) {
                                 try {
-                                    val rotated = imageProxyToRotatedBitmap(image)
+                                    val rotatedAndCropped = imageProxyToGuideCroppedBitmap(image)
                                     ContextCompat.getMainExecutor(context).execute {
-                                        onPhotoCaptured(rotated)
+                                        onPhotoCaptured(rotatedAndCropped)
                                     }
                                 } finally {
                                     image.close()
@@ -542,18 +578,18 @@ private fun ScanReviewContent(
         mutableStateOf(scanResult?.totalPoints?.toString() ?: "0")
     }
     var showAnnotated by remember { mutableStateOf(true) }
+    val editablePips = remember { mutableStateListOf<NormalizedPip>() }
+    var pipsEditedManually by remember { mutableStateOf(false) }
+    var boxSize by remember { mutableStateOf(IntSize.Zero) }
 
     LaunchedEffect(scanResult) {
         if (scanResult != null) {
             scoreText = scanResult.totalPoints.toString()
-            showAnnotated = scanResult.annotatedBitmap != null
+            editablePips.clear()
+            editablePips.addAll(scanResult.normalizedPips)
+            pipsEditedManually = false
+            showAnnotated = true
         }
-    }
-
-    val previewBitmap = if (showAnnotated && scanResult?.annotatedBitmap != null) {
-        scanResult.annotatedBitmap
-    } else {
-        bitmap
     }
 
     Column(
@@ -597,7 +633,6 @@ private fun ScanReviewContent(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Permite reanalisar a MESMA foto trocando entre os 3 modos offline
             ScanEngineSelectorBar(
                 selectedMode = selectedMode,
                 onSelectMode = onSelectMode,
@@ -606,33 +641,199 @@ private fun ScanReviewContent(
 
             Spacer(modifier = Modifier.height(10.dp))
 
+            // Foto interativa: toque num círculo verde para remover (-1) ou toque num ponto para adicionar (+1)
             Surface(
                 shape = RoundedCornerShape(14.dp),
                 color = Color.Black,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(240.dp)
-            ) {
-                Image(
-                    bitmap = previewBitmap.asImageBitmap(),
-                    contentDescription = "Foto capturada das pedras",
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
+                    .height(275.dp)
+                    .onSizeChanged { boxSize = it }
+                    .pointerInput(bitmap, scanResult, boxSize, isScanning) {
+                        if (isScanning) return@pointerInput
+                        detectTapGestures { tapOffset ->
+                            val bw = bitmap.width.toFloat().coerceAtLeast(1f)
+                            val bh = bitmap.height.toFloat().coerceAtLeast(1f)
+                            val vw = boxSize.width.toFloat().coerceAtLeast(1f)
+                            val vh = boxSize.height.toFloat().coerceAtLeast(1f)
+                            val scale = min(vw / bw, vh / bh)
+                            val dispW = bw * scale
+                            val dispH = bh * scale
+                            val offX = (vw - dispW) * 0.5f
+                            val offY = (vh - dispH) * 0.5f
 
-            if (scanResult?.annotatedBitmap != null) {
-                TextButton(
-                    onClick = { showAnnotated = !showAnnotated },
-                    modifier = Modifier.align(Alignment.End)
-                ) {
-                    Icon(Icons.Rounded.Visibility, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(if (showAnnotated) "Ver foto original" else "Mostrar marcações")
+                            val nx = (tapOffset.x - offX) / dispW
+                            val ny = (tapOffset.y - offY) / dispH
+                            if (nx !in 0f..1f || ny !in 0f..1f) return@detectTapGestures
+
+                            showAnnotated = true
+                            val minDisp = min(dispW, dispH).coerceAtLeast(1f)
+                            var hitIdx = -1
+                            var bestDist = Float.MAX_VALUE
+                            for (i in editablePips.indices) {
+                                val p = editablePips[i]
+                                val px = offX + p.nx * dispW
+                                val py = offY + p.ny * dispH
+                                val hitRadius = max(20f, p.nr * minDisp * 1.65f)
+                                val d = hypot(tapOffset.x - px, tapOffset.y - py)
+                                if (d <= hitRadius && d < bestDist) {
+                                    bestDist = d
+                                    hitIdx = i
+                                }
+                            }
+
+                            val currentVal = ScoreCalculator.parseScoreSafely(scoreText) ?: editablePips.size
+                            if (hitIdx >= 0) {
+                                editablePips.removeAt(hitIdx)
+                                pipsEditedManually = true
+                                scoreText = (currentVal - 1).coerceAtLeast(0).toString()
+                            } else {
+                                val defaultNr = if (editablePips.isNotEmpty()) {
+                                    editablePips[editablePips.size / 2].nr
+                                } else {
+                                    0.020f
+                                }
+                                editablePips.add(NormalizedPip(nx = nx, ny = ny, nr = defaultNr))
+                                pipsEditedManually = true
+                                scoreText = (currentVal + 1).coerceAtMost(GameConstants.MAX_SCORE).toString()
+                            }
+                        }
+                    }
+            ) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    Image(
+                        bitmap = bitmap.asImageBitmap(),
+                        contentDescription = "Foto capturada das pedras",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize()
+                    )
+
+                    if (showAnnotated && !isScanning) {
+                        val numberPaint = remember {
+                            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                                color = android.graphics.Color.parseColor("#00E676")
+                                textAlign = Paint.Align.CENTER
+                                isFakeBoldText = true
+                            }
+                        }
+                        val badgePaint = remember {
+                            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                                color = android.graphics.Color.parseColor("#00E5FF")
+                                isFakeBoldText = true
+                            }
+                        }
+                        val bgRectPaint = remember {
+                            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                                color = android.graphics.Color.argb(190, 0, 0, 0)
+                                style = Paint.Style.FILL
+                            }
+                        }
+
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val bw = bitmap.width.toFloat().coerceAtLeast(1f)
+                            val bh = bitmap.height.toFloat().coerceAtLeast(1f)
+                            val scale = min(size.width / bw, size.height / bh)
+                            val dispW = bw * scale
+                            val dispH = bh * scale
+                            val offX = (size.width - dispW) * 0.5f
+                            val offY = (size.height - dispH) * 0.5f
+                            val minDisp = min(dispW, dispH).coerceAtLeast(1f)
+
+                            // Caixas ciano das metades detectadas
+                            scanResult?.halfBoxes?.forEach { box ->
+                                val l = offX + box.left * dispW
+                                val t = offY + box.top * dispH
+                                val r = offX + box.right * dispW
+                                val b = offY + box.bottom * dispH
+                                drawRoundRect(
+                                    color = Color(0xFF00E5FF),
+                                    topLeft = Offset(l, t),
+                                    size = Size((r - l).coerceAtLeast(2f), (b - t).coerceAtLeast(2f)),
+                                    cornerRadius = CornerRadius(8f, 8f),
+                                    style = Stroke(width = 2.5f)
+                                )
+                                if (!pipsEditedManually) {
+                                    badgePaint.textSize = max(22f, minDisp * 0.042f)
+                                    val tag = "${box.pips}"
+                                    val tw = badgePaint.measureText(tag)
+                                    val th = badgePaint.textSize
+                                    val ty = (t + th + 4f).coerceAtMost(offY + dispH - 4f)
+                                    drawContext.canvas.nativeCanvas.drawRoundRect(
+                                        l + 2f,
+                                        ty - th,
+                                        l + tw + 12f,
+                                        ty + 5f,
+                                        6f,
+                                        6f,
+                                        bgRectPaint
+                                    )
+                                    drawContext.canvas.nativeCanvas.drawText(tag, l + 7f, ty, badgePaint)
+                                }
+                            }
+
+                            // Círculos verdes numerados interativos
+                            numberPaint.textSize = max(18f, minDisp * 0.032f)
+                            editablePips.forEachIndexed { idx, pip ->
+                                val cx = offX + pip.nx * dispW
+                                val cy = offY + pip.ny * dispH
+                                val rad = max(7f, pip.nr * minDisp * 1.15f)
+                                drawCircle(
+                                    color = Color(0xFF00E676),
+                                    radius = rad,
+                                    center = Offset(cx, cy),
+                                    style = Stroke(width = 2.8f)
+                                )
+                                val lbl = (idx + 1).toString()
+                                val ly = cy - rad - 4f
+                                if (ly - numberPaint.textSize > offY) {
+                                    val tw = numberPaint.measureText(lbl)
+                                    drawContext.canvas.nativeCanvas.drawRoundRect(
+                                        cx - tw * 0.65f,
+                                        ly - numberPaint.textSize * 0.9f,
+                                        cx + tw * 0.65f,
+                                        ly + 3f,
+                                        4f,
+                                        4f,
+                                        bgRectPaint
+                                    )
+                                    drawContext.canvas.nativeCanvas.drawText(lbl, cx, ly, numberPaint)
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
-            Spacer(modifier = Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (pipsEditedManually && scanResult != null) {
+                    TextButton(
+                        onClick = {
+                            editablePips.clear()
+                            editablePips.addAll(scanResult.normalizedPips)
+                            scoreText = scanResult.totalPoints.toString()
+                            pipsEditedManually = false
+                        }
+                    ) {
+                        Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Restaurar automático")
+                    }
+                } else {
+                    Spacer(modifier = Modifier.width(1.dp))
+                }
+
+                TextButton(onClick = { showAnnotated = !showAnnotated }) {
+                    Icon(Icons.Rounded.Visibility, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(if (showAnnotated) "Ver foto limpa" else "Mostrar marcações")
+                }
+            }
+
+            Spacer(modifier = Modifier.height(4.dp))
 
             if (isScanning) {
                 Row(
@@ -698,6 +899,7 @@ private fun ScanReviewContent(
                             val current = ScoreCalculator.parseScoreSafely(scoreText) ?: 0
                             scoreText = (current - 1).coerceAtLeast(0).toString()
                         },
+                        contentPadding = PaddingValues(0.dp),
                         modifier = Modifier.size(52.dp)
                     ) {
                         Icon(Icons.Rounded.Remove, contentDescription = "-1")
@@ -719,6 +921,7 @@ private fun ScanReviewContent(
                             val current = ScoreCalculator.parseScoreSafely(scoreText) ?: 0
                             scoreText = (current + 1).coerceAtMost(GameConstants.MAX_SCORE).toString()
                         },
+                        contentPadding = PaddingValues(0.dp),
                         modifier = Modifier.size(52.dp)
                     ) {
                         Icon(Icons.Rounded.Add, contentDescription = "+1")
@@ -727,7 +930,6 @@ private fun ScanReviewContent(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                // Somador assistido rápido por toque olhando para a foto (zero erro!)
                 Text(
                     text = "Somador rápido por toque (olhando a foto):",
                     style = MaterialTheme.typography.labelSmall,
@@ -741,7 +943,11 @@ private fun ScanReviewContent(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     AssistChip(
-                        onClick = { scoreText = "0" },
+                        onClick = {
+                            editablePips.clear()
+                            pipsEditedManually = true
+                            scoreText = "0"
+                        },
                         label = { Text("Zerar", fontWeight = FontWeight.Bold) }
                     )
                     (1..12).forEach { value ->
@@ -840,12 +1046,31 @@ private fun PermissionDeniedContent(
     }
 }
 
-private fun imageProxyToRotatedBitmap(image: ImageProxy): Bitmap {
+/**
+ * Rotaciona o frame conforme EXIF/sensor e recorta exatamente a região dentro da moldura guia,
+ * eliminando objetos externos (pernas, piso, roupas, bordas da mesa) antes da contagem.
+ */
+private fun imageProxyToGuideCroppedBitmap(image: ImageProxy): Bitmap {
     val rawBitmap = image.toBitmap()
     val rotation = image.imageInfo.rotationDegrees.toFloat()
-    if (rotation == 0f) return rawBitmap
-    val matrix = Matrix().apply { postRotate(rotation) }
-    val rotated = Bitmap.createBitmap(rawBitmap, 0, 0, rawBitmap.width, rawBitmap.height, matrix, true)
-    if (rotated !== rawBitmap) rawBitmap.recycle()
-    return rotated
+    val rotated = if (rotation == 0f) {
+        rawBitmap
+    } else {
+        val matrix = Matrix().apply { postRotate(rotation) }
+        val r = Bitmap.createBitmap(rawBitmap, 0, 0, rawBitmap.width, rawBitmap.height, matrix, true)
+        if (r !== rawBitmap) rawBitmap.recycle()
+        r
+    }
+
+    val w = rotated.width
+    val h = rotated.height
+    val cropLeft = (w * GUIDE_LEFT_FRAC).roundToInt().coerceIn(0, (w - 32).coerceAtLeast(0))
+    val cropTop = (h * GUIDE_TOP_FRAC).roundToInt().coerceIn(0, (h - 32).coerceAtLeast(0))
+    val cropW = (w * (GUIDE_RIGHT_FRAC - GUIDE_LEFT_FRAC)).roundToInt().coerceIn(32, w - cropLeft)
+    val cropH = (h * (GUIDE_BOTTOM_FRAC - GUIDE_TOP_FRAC)).roundToInt().coerceIn(32, h - cropTop)
+
+    if (cropW <= 0 || cropH <= 0 || (cropW == w && cropH == h)) return rotated
+    val cropped = Bitmap.createBitmap(rotated, cropLeft, cropTop, cropW, cropH)
+    if (cropped !== rotated) rotated.recycle()
+    return cropped
 }

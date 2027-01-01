@@ -17,7 +17,7 @@ class ThemePreferences(private val context: Context) {
     private val themeKey = stringPreferencesKey("theme_mode")
     private val languageKey = stringPreferencesKey("app_language")
     private val autoUpdateKey = booleanPreferencesKey("auto_update_enabled")
-    private val scanModeKey = stringPreferencesKey("scan_engine_mode")
+    private val scanModeKey = stringPreferencesKey("scan_engine_mode_v2")
 
     val themeMode: Flow<AppThemeMode> = context.settingsDataStore.data.map { prefs ->
         AppThemeMode.fromStorageKey(prefs[themeKey])
