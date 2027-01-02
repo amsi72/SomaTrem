@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.FactCheck
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Info
@@ -63,6 +64,7 @@ import com.somatrem.app.data.model.LocalAppStrings
 import com.somatrem.app.data.model.stringsFor
 import com.somatrem.app.ui.components.BackupRestoreDialog
 import com.somatrem.app.ui.components.ConfirmReplaceScoreDialog
+import com.somatrem.app.ui.components.GameRulesDialog
 import com.somatrem.app.ui.components.HistoryBottomSheet
 import com.somatrem.app.ui.components.LanguagePickerDialog
 import com.somatrem.app.ui.components.NewGameDialog
@@ -134,6 +136,7 @@ private fun SomaTremRoot(viewModel: MainViewModel) {
     var pendingReplaceRound by rememberSaveable { mutableStateOf<Int?>(null) }
 
     var showManual by rememberSaveable { mutableStateOf(false) }
+    var showRulesDialog by rememberSaveable { mutableStateOf(false) }
     var showNewGameDialog by rememberSaveable { mutableStateOf(false) }
     var showHistorySheet by rememberSaveable { mutableStateOf(false) }
     var showRankingSheet by rememberSaveable { mutableStateOf(false) }
@@ -182,6 +185,7 @@ private fun SomaTremRoot(viewModel: MainViewModel) {
             scanResult = lastScanResult,
             capturedBitmap = lastCapturedBitmap,
             previousReadings = captureReadings,
+            doubleBlankPoints = uiState.doubleBlankPoints,
             onSelectMode = viewModel::setScanEngineMode,
             onImportTfLiteModel = { uri ->
                 viewModel.importTfLiteModel(uri) { ok ->
@@ -285,6 +289,12 @@ private fun SomaTremRoot(viewModel: MainViewModel) {
                         Icon(
                             imageVector = if (isDarkActive) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
                             contentDescription = if (isDarkActive) s.lightModeToggle else s.darkModeToggle
+                        )
+                    }
+                    IconButton(onClick = { showRulesDialog = true }) {
+                        Icon(
+                            imageVector = Icons.Rounded.FactCheck,
+                            contentDescription = s.gameRulesAction
                         )
                     }
                     IconButton(onClick = { showManual = true }) {
@@ -405,6 +415,25 @@ private fun SomaTremRoot(viewModel: MainViewModel) {
         }
     }
 
+    val needsInitialRulesPrompt = !uiState.isLoading &&
+        uiState.gameId > 0L &&
+        !uiState.rulesConfirmed &&
+        !uiState.hasAnyScore &&
+        !showNewGameDialog
+
+    if (showRulesDialog || needsInitialRulesPrompt) {
+        GameRulesDialog(
+            currentStartMode = uiState.startMode,
+            currentDoubleBlankPoints = uiState.doubleBlankPoints,
+            isInitialPrompt = needsInitialRulesPrompt && !showRulesDialog,
+            onSave = { startMode, doubleBlankPts ->
+                viewModel.updateGameRules(startMode, doubleBlankPts)
+                showRulesDialog = false
+            },
+            onDismiss = { showRulesDialog = false }
+        )
+    }
+
     val pendingPlayer = uiState.players.firstOrNull { it.id == pendingReplacePlayerId }
     val pendingRound = pendingReplaceRound
     val existingScoreVal = if (pendingPlayer != null && pendingRound != null) {
@@ -454,6 +483,7 @@ private fun SomaTremRoot(viewModel: MainViewModel) {
         ScoreInputBottomSheet(
             player = scorePlayer,
             roundValue = scoreRound,
+            doubleBlankPoints = uiState.doubleBlankPoints,
             onSaveScore = { newScore ->
                 viewModel.updateScore(scorePlayer.id, scoreRound, newScore)
                 editingScorePlayerId = null
@@ -475,13 +505,23 @@ private fun SomaTremRoot(viewModel: MainViewModel) {
 
     if (showNewGameDialog) {
         NewGameDialog(
-            onStartKeepPlayers = {
+            initialStartMode = uiState.startMode,
+            initialDoubleBlankPoints = uiState.doubleBlankPoints,
+            onStartKeepPlayers = { startMode, doubleBlankPts ->
                 showNewGameDialog = false
-                viewModel.startNewGame(keepPlayers = true)
+                viewModel.startNewGame(
+                    keepPlayers = true,
+                    startMode = startMode,
+                    doubleBlankPoints = doubleBlankPts
+                )
             },
-            onStartResetAll = {
+            onStartResetAll = { startMode, doubleBlankPts ->
                 showNewGameDialog = false
-                viewModel.startNewGame(keepPlayers = false)
+                viewModel.startNewGame(
+                    keepPlayers = false,
+                    startMode = startMode,
+                    doubleBlankPoints = doubleBlankPts
+                )
             },
             onDismiss = { showNewGameDialog = false }
         )
@@ -565,7 +605,8 @@ private fun SomaTremRoot(viewModel: MainViewModel) {
         PodiumBottomSheet(
             players = uiState.players,
             onNewGameKeepPlayers = {
-                viewModel.startNewGame(keepPlayers = true)
+                viewModel.dismissPodium()
+                showNewGameDialog = true
             },
             onDismiss = viewModel::dismissPodium
         )

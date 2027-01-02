@@ -15,8 +15,8 @@ android {
         applicationId = "com.somatrem.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 15
-        versionName = "1.14"
+        versionCode = 16
+        versionName = "1.15"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -63,6 +63,18 @@ android {
         }
         debug {
             applicationIdSuffix = ""
+        }
+    }
+
+    flavorDimensions += "edition"
+    productFlavors {
+        create("full") {
+            dimension = "edition"
+            buildConfigField("boolean", "HAS_CAMERA_SCANNER", "true")
+        }
+        create("lite") {
+            dimension = "edition"
+            buildConfigField("boolean", "HAS_CAMERA_SCANNER", "false")
         }
     }
 
@@ -120,13 +132,13 @@ dependencies {
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.kotlinx.coroutines.android)
 
-    implementation(libs.androidx.camera.core)
-    implementation(libs.androidx.camera.camera2)
-    implementation(libs.androidx.camera.lifecycle)
-    implementation(libs.androidx.camera.view)
-    implementation(libs.androidx.exifinterface)
-    implementation(libs.tensorflow.lite)
-    implementation(libs.opencv.android)
+    "fullImplementation"(libs.androidx.camera.core)
+    "fullImplementation"(libs.androidx.camera.camera2)
+    "fullImplementation"(libs.androidx.camera.lifecycle)
+    "fullImplementation"(libs.androidx.camera.view)
+    "fullImplementation"(libs.androidx.exifinterface)
+    "fullImplementation"(libs.tensorflow.lite)
+    "fullImplementation"(libs.opencv.android)
 
     testImplementation(libs.junit)
 }

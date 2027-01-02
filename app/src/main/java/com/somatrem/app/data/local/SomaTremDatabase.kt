@@ -15,7 +15,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         SavedPlayerEntity::class,
         ChampionEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = true
 )
 abstract class SomaTremDatabase : RoomDatabase() {
@@ -52,6 +52,14 @@ abstract class SomaTremDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `games` ADD COLUMN `start_mode` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `games` ADD COLUMN `double_blank_points` INTEGER NOT NULL DEFAULT 50")
+                db.execSQL("ALTER TABLE `games` ADD COLUMN `rules_confirmed` INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         @Volatile
         private var INSTANCE: SomaTremDatabase? = null
 
@@ -62,7 +70,7 @@ abstract class SomaTremDatabase : RoomDatabase() {
                     SomaTremDatabase::class.java,
                     "somatrem.db"
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .fallbackToDestructiveMigration()
                     .build()
                     .also { INSTANCE = it }

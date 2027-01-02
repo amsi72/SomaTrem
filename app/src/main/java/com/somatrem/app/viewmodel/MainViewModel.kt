@@ -45,6 +45,10 @@ data class MainUiState(
     val gameId: Long = 0L,
     val activeRound: Int = 12,
     val isFinished: Boolean = false,
+    val startMode: Int = 0,
+    val doubleBlankPoints: Int = 50,
+    val rulesConfirmed: Boolean = true,
+    val hasAnyScore: Boolean = false,
     val players: List<PlayerUiModel> = emptyList(),
     val themeMode: AppThemeMode = AppThemeMode.CLASSIC_LIGHT,
     val language: AppLanguage = AppLanguage.PT,
@@ -165,6 +169,10 @@ class MainViewModel(
                 gameId = game.id,
                 activeRound = game.activeRound,
                 isFinished = game.isFinished,
+                startMode = game.startMode,
+                doubleBlankPoints = game.doubleBlankPoints,
+                rulesConfirmed = game.rulesConfirmed,
+                hasAnyScore = scoreEntities.isNotEmpty(),
                 players = playerUiModels,
                 themeMode = themeMode,
                 language = language,
@@ -405,10 +413,27 @@ class MainViewModel(
         }
     }
 
-    fun startNewGame(keepPlayers: Boolean) {
+    fun startNewGame(
+        keepPlayers: Boolean,
+        startMode: Int = uiState.value.startMode,
+        doubleBlankPoints: Int = uiState.value.doubleBlankPoints
+    ) {
         viewModelScope.launch {
             _podiumDismissedForGameId.value = null
-            repository.createNewGame(keepPlayers = keepPlayers)
+            repository.createNewGame(
+                keepPlayers = keepPlayers,
+                startMode = startMode,
+                doubleBlankPoints = doubleBlankPoints,
+                rulesConfirmed = true
+            )
+        }
+    }
+
+    fun updateGameRules(startMode: Int, doubleBlankPoints: Int) {
+        val gameId = uiState.value.gameId
+        if (gameId <= 0L) return
+        viewModelScope.launch {
+            repository.updateGameRules(gameId, startMode, doubleBlankPoints)
         }
     }
 

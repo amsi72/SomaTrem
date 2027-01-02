@@ -53,7 +53,13 @@ object UpdateChecker {
                 for (i in 0 until assets.length()) {
                     val asset = assets.optJSONObject(i) ?: continue
                     val name = asset.optString("name")
-                    if (name.endsWith(".apk", ignoreCase = true)) {
+                    val matchesVariant = if (BuildConfig.HAS_CAMERA_SCANNER) {
+                        name.endsWith(".apk", ignoreCase = true) &&
+                            !name.contains("-lite", ignoreCase = true)
+                    } else {
+                        name.endsWith("-lite.apk", ignoreCase = true)
+                    }
+                    if (matchesVariant) {
                         apkUrl = asset.optString("browser_download_url")
                         break
                     }

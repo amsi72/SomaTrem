@@ -19,7 +19,13 @@ data class GameEntity(
     @ColumnInfo(name = "is_current")
     val isCurrent: Boolean = true,
     @ColumnInfo(name = "active_round")
-    val activeRound: Int = 12
+    val activeRound: Int = 12,
+    @ColumnInfo(name = "start_mode", defaultValue = "0")
+    val startMode: Int = 0,
+    @ColumnInfo(name = "double_blank_points", defaultValue = "50")
+    val doubleBlankPoints: Int = 50,
+    @ColumnInfo(name = "rules_confirmed", defaultValue = "0")
+    val rulesConfirmed: Boolean = false
 )
 
 @Entity(

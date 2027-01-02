@@ -36,6 +36,9 @@ interface SomaTremDao {
     @Query("UPDATE games SET updated_at = :timestamp, active_round = :activeRound, is_finished = :isFinished WHERE id = :gameId")
     suspend fun updateGameMeta(gameId: Long, timestamp: Long, activeRound: Int, isFinished: Boolean)
 
+    @Query("UPDATE games SET updated_at = :timestamp, start_mode = :startMode, double_blank_points = :doubleBlankPoints, rules_confirmed = 1 WHERE id = :gameId")
+    suspend fun updateGameRules(gameId: Long, timestamp: Long, startMode: Int, doubleBlankPoints: Int)
+
     @Query("DELETE FROM games WHERE id = :gameId")
     suspend fun deleteGame(gameId: Long)
 

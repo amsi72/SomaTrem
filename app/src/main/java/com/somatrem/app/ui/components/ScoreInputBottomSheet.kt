@@ -59,6 +59,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.somatrem.app.BuildConfig
 import com.somatrem.app.data.model.GameConstants
 import com.somatrem.app.data.model.LocalAppStrings
 import com.somatrem.app.data.model.PlayerUiModel
@@ -71,6 +72,7 @@ private data class QuickScoreChip(val label: String, val points: Int)
 fun ScoreInputBottomSheet(
     player: PlayerUiModel,
     roundValue: Int,
+    doubleBlankPoints: Int = 50,
     onSaveScore: (Int?) -> Unit,
     onOpenCamera: () -> Unit,
     onDismiss: () -> Unit
@@ -81,8 +83,11 @@ fun ScoreInputBottomSheet(
     var inputText by rememberSaveable(player.id, roundValue) { mutableStateOf(initialScore) }
     var showTileSelector by rememberSaveable { mutableStateOf(false) }
 
-    val quickAdds = remember {
+    val quickAdds = remember(doubleBlankPoints) {
         buildList {
+            if (doubleBlankPoints > 0) {
+                add(QuickScoreChip("+0/0 (+$doubleBlankPoints)", doubleBlankPoints))
+            }
             for (n in 1..12) {
                 add(QuickScoreChip("+$n", n))
                 add(QuickScoreChip("+$n/$n", n * 2))
@@ -133,31 +138,33 @@ fun ScoreInputBottomSheet(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Botão destacado de câmera
-            FilledTonalButton(
-                onClick = onOpenCamera,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp),
-                colors = ButtonDefaults.filledTonalButtonColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                )
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.CameraAlt,
-                    contentDescription = null,
-                    modifier = Modifier.size(22.dp)
-                )
-                Spacer(modifier = Modifier.width(10.dp))
-                Text(
-                    text = s.takePhoto,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold
-                )
-            }
+            if (BuildConfig.HAS_CAMERA_SCANNER) {
+                // Botão destacado de câmera (somente na versão completa)
+                FilledTonalButton(
+                    onClick = onOpenCamera,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp),
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.CameraAlt,
+                        contentDescription = null,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = s.takePhoto,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
 
-            Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(8.dp))
+            }
 
             // Botão de seleção visual por blocos coloridos das pedras
             OutlinedButton(
@@ -275,6 +282,7 @@ fun ScoreInputBottomSheet(
     if (showTileSelector) {
         TileColorSelectorDialog(
             initialTotal = ScoreCalculator.parseScoreSafely(inputText) ?: 0,
+            doubleBlankPoints = doubleBlankPoints,
             onApplyTotal = { sum ->
                 inputText = sum.coerceIn(GameConstants.MIN_SCORE, GameConstants.MAX_SCORE).toString()
                 showTileSelector = false
@@ -288,6 +296,7 @@ fun ScoreInputBottomSheet(
 @Composable
 private fun TileColorSelectorDialog(
     initialTotal: Int,
+    doubleBlankPoints: Int,
     onApplyTotal: (Int) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -426,6 +435,19 @@ private fun TileColorSelectorDialog(
                                 Spacer(modifier = Modifier.weight(1f))
                             }
                         }
+                    }
+                }
+
+                if (doubleBlankPoints > 0) {
+                    FilledTonalButton(
+                        onClick = {
+                            if (runningTotal + doubleBlankPoints <= GameConstants.MAX_SCORE) {
+                                selectedBlocks.add(doubleBlankPoints)
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("0-0 (+$doubleBlankPoints)", fontWeight = FontWeight.Bold)
                     }
                 }
 

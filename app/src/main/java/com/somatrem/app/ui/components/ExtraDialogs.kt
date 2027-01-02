@@ -50,7 +50,10 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -72,18 +75,208 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 @Composable
-fun NewGameDialog(
-    onStartKeepPlayers: () -> Unit,
-    onStartResetAll: () -> Unit,
+private fun MatchRulesSelectorSection(
+    startMode: Int,
+    onStartModeChange: (Int) -> Unit,
+    doubleBlankPoints: Int,
+    onDoubleBlankChange: (Int) -> Unit
+) {
+    val s = LocalAppStrings.current
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(
+            text = s.ruleDouble12Label,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.primary
+        )
+        listOf(
+            0 to s.ruleDouble12BeforeShuffle,
+            1 to s.ruleDouble12DuringPlay
+        ).forEach { (value, label) ->
+            val selected = startMode == value
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = if (selected) {
+                    MaterialTheme.colorScheme.primaryContainer
+                } else {
+                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onStartModeChange(value) }
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = if (selected) {
+                            Icons.Rounded.RadioButtonChecked
+                        } else {
+                            Icons.Rounded.RadioButtonUnchecked
+                        },
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(2.dp))
+
+        Text(
+            text = s.ruleDoubleBlankLabel,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.primary
+        )
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            listOf(
+                0 to s.ruleDoubleBlankZero,
+                50 to s.ruleDoubleBlankFifty
+            ).forEach { (pts, label) ->
+                val selected = doubleBlankPoints == pts
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (selected) {
+                        MaterialTheme.colorScheme.primaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable { onDoubleBlankChange(pts) }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = if (selected) {
+                                Icons.Rounded.RadioButtonChecked
+                            } else {
+                                Icons.Rounded.RadioButtonUnchecked
+                            },
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun GameRulesDialog(
+    currentStartMode: Int,
+    currentDoubleBlankPoints: Int,
+    isInitialPrompt: Boolean,
+    onSave: (startMode: Int, doubleBlankPoints: Int) -> Unit,
     onDismiss: () -> Unit
 ) {
     val s = LocalAppStrings.current
+    var startMode by rememberSaveable(currentStartMode) { mutableIntStateOf(currentStartMode) }
+    var doubleBlankPoints by rememberSaveable(currentDoubleBlankPoints) { mutableIntStateOf(currentDoubleBlankPoints) }
+
+    AlertDialog(
+        onDismissRequest = {
+            if (isInitialPrompt) {
+                onSave(startMode, doubleBlankPoints)
+            } else {
+                onDismiss()
+            }
+        },
+        title = { Text(s.gameRulesTitle, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState())
+            ) {
+                Text(
+                    text = s.gameRulesSubtitle,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                MatchRulesSelectorSection(
+                    startMode = startMode,
+                    onStartModeChange = { startMode = it },
+                    doubleBlankPoints = doubleBlankPoints,
+                    onDoubleBlankChange = { doubleBlankPoints = it }
+                )
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onSave(startMode, doubleBlankPoints) }) {
+                Text(
+                    text = if (isInitialPrompt) s.startMatchBtn else s.confirm,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        },
+        dismissButton = if (!isInitialPrompt) {
+            {
+                TextButton(onClick = onDismiss) {
+                    Text(s.close)
+                }
+            }
+        } else {
+            null
+        }
+    )
+}
+
+@Composable
+fun NewGameDialog(
+    initialStartMode: Int,
+    initialDoubleBlankPoints: Int,
+    onStartKeepPlayers: (startMode: Int, doubleBlankPoints: Int) -> Unit,
+    onStartResetAll: (startMode: Int, doubleBlankPoints: Int) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val s = LocalAppStrings.current
+    var startMode by rememberSaveable(initialStartMode) { mutableIntStateOf(initialStartMode) }
+    var doubleBlankPoints by rememberSaveable(initialDoubleBlankPoints) { mutableIntStateOf(initialDoubleBlankPoints) }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(s.newGame, fontWeight = FontWeight.Bold) },
-        text = { Text(s.newGameDesc) },
+        text = {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState())
+            ) {
+                MatchRulesSelectorSection(
+                    startMode = startMode,
+                    onStartModeChange = { startMode = it },
+                    doubleBlankPoints = doubleBlankPoints,
+                    onDoubleBlankChange = { doubleBlankPoints = it }
+                )
+                Text(
+                    text = s.newGameDesc,
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
+        },
         confirmButton = {
-            Button(onClick = onStartKeepPlayers) {
+            Button(onClick = { onStartKeepPlayers(startMode, doubleBlankPoints) }) {
                 Text(s.keepPlayers)
             }
         },
@@ -92,7 +285,7 @@ fun NewGameDialog(
                 TextButton(onClick = onDismiss) {
                     Text(s.cancel)
                 }
-                OutlinedButton(onClick = onStartResetAll) {
+                OutlinedButton(onClick = { onStartResetAll(startMode, doubleBlankPoints) }) {
                     Text(s.clearAll)
                 }
             }

@@ -135,6 +135,7 @@ fun CameraScannerScreen(
     scanResult: DominoScanResult?,
     capturedBitmap: Bitmap?,
     previousReadings: List<Int> = emptyList(),
+    doubleBlankPoints: Int = 50,
     onSelectMode: (ScanEngineMode) -> Unit,
     onImportTfLiteModel: (Uri) -> Unit,
     onPhotoCaptured: (Bitmap) -> Unit,
@@ -186,6 +187,7 @@ fun CameraScannerScreen(
                     isScanning = isScanning,
                     scanResult = scanResult,
                     previousReadings = previousReadings,
+                    doubleBlankPoints = doubleBlankPoints,
                     onSelectMode = onSelectMode,
                     onPickTfLiteModel = { modelPickerLauncher.launch(arrayOf("*/*")) },
                     onRetry = onRetry,
@@ -580,6 +582,7 @@ private fun ScanReviewContent(
     isScanning: Boolean,
     scanResult: DominoScanResult?,
     previousReadings: List<Int>,
+    doubleBlankPoints: Int,
     onSelectMode: (ScanEngineMode) -> Unit,
     onPickTfLiteModel: () -> Unit,
     onRetry: () -> Unit,
@@ -995,13 +998,15 @@ private fun ScanReviewContent(
                             label = { Text("+$value") }
                         )
                     }
-                    AssistChip(
-                        onClick = {
-                            val current = ScoreCalculator.parseScoreSafely(scoreText) ?: 0
-                            scoreText = (current + 50).coerceAtMost(GameConstants.MAX_SCORE).toString()
-                        },
-                        label = { Text("0-0 (+50)", fontWeight = FontWeight.Bold) }
-                    )
+                    if (doubleBlankPoints > 0) {
+                        AssistChip(
+                            onClick = {
+                                val current = ScoreCalculator.parseScoreSafely(scoreText) ?: 0
+                                scoreText = (current + doubleBlankPoints).coerceAtMost(GameConstants.MAX_SCORE).toString()
+                            },
+                            label = { Text("0-0 (+$doubleBlankPoints)", fontWeight = FontWeight.Bold) }
+                        )
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(12.dp))

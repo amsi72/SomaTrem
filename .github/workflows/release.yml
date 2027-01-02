@@ -70,12 +70,12 @@ jobs:
       - name: Run Unit Tests
         run: |
           if [ -f "./gradlew" ]; then
-            ./gradlew testDebugUnitTest --no-daemon
+            ./gradlew testFullDebugUnitTest testLiteDebugUnitTest --no-daemon
           else
-            gradle testDebugUnitTest --no-daemon
+            gradle testFullDebugUnitTest testLiteDebugUnitTest --no-daemon
           fi
 
-      - name: Build Signed Release APK
+      - name: Build Signed Release APKs (Full and Lite)
         env:
           KEYSTORE_FILE: release.keystore
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -83,29 +83,38 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           if [ -f "./gradlew" ]; then
-            ./gradlew assembleRelease --no-daemon --stacktrace
+            ./gradlew assembleFullRelease assembleLiteRelease --no-daemon --stacktrace
           else
-            gradle assembleRelease --no-daemon --stacktrace
+            gradle assembleFullRelease assembleLiteRelease --no-daemon --stacktrace
           fi
 
-      - name: Prepare Release Asset
+      - name: Prepare Release and Separate Lite Assets
         run: |
           if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
             VERSION_NAME="${GITHUB_REF_NAME}"
           else
             VERSION_NAME=$(grep 'versionName =' app/build.gradle.kts | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/')
           fi
-          APK_SRC="app/build/outputs/apk/release/app-release.apk"
+          APK_SRC="app/build/outputs/apk/full/release/app-full-release.apk"
           if [ ! -f "$APK_SRC" ]; then
-            echo "::error::APK de release não encontrado em $APK_SRC"
+            echo "::error::APK Full de release não encontrado em $APK_SRC"
             exit 1
           fi
-          APK_DST="app/build/outputs/apk/release/SomaTrem-${VERSION_NAME}.apk"
+          APK_LITE_SRC="app/build/outputs/apk/lite/release/app-lite-release.apk"
+          if [ ! -f "$APK_LITE_SRC" ]; then
+            echo "::error::APK Lite não encontrado em $APK_LITE_SRC"
+            exit 1
+          fi
+          APK_DST="app/build/outputs/apk/full/release/SomaTrem-${VERSION_NAME}.apk"
+          APK_LITE_DST="app/build/outputs/apk/lite/release/SomaTrem-${VERSION_NAME}-lite.apk"
           cp "$APK_SRC" "$APK_DST"
+          cp "$APK_LITE_SRC" "$APK_LITE_DST"
+          ls -lh "$APK_DST" "$APK_LITE_DST"
           echo "VERSION_NAME=${VERSION_NAME}" >> "$GITHUB_ENV"
           echo "APK_PATH=${APK_DST}" >> "$GITHUB_ENV"
+          echo "APK_LITE_PATH=${APK_LITE_DST}" >> "$GITHUB_ENV"
 
-      - name: Publish Public GitHub Release
+      - name: Publish Public GitHub Release (Traditional Full APK Only)
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
@@ -126,7 +135,14 @@ jobs:
             **Instalação:** baixe o arquivo `SomaTrem-${{ env.VERSION_NAME }}.apk` e abra no Android (8.0+).
             © 2026 Amsi72.
 
-      - name: Upload Artifact (manual run)
+      - name: Upload Separate Lite APK (Extra Download Only — Not in Release)
+        uses: actions/upload-artifact@v4
+        with:
+          name: SomaTrem-${{ env.VERSION_NAME }}-lite
+          path: ${{ env.APK_LITE_PATH }}
+          retention-days: 90
+
+      - name: Upload Full Artifact (manual run)
         if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v4
         with:

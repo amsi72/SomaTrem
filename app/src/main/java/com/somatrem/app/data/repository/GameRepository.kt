@@ -128,13 +128,20 @@ class GameRepository(private val dao: SomaTremDao) {
         }
     }
 
-    suspend fun createNewGame(keepPlayers: Boolean): GameEntity {
+    suspend fun createNewGame(
+        keepPlayers: Boolean,
+        startMode: Int = 0,
+        doubleBlankPoints: Int = 50,
+        rulesConfirmed: Boolean = false
+    ): GameEntity {
         val previousPlayers = if (keepPlayers) {
             dao.getCurrentGame()?.let { dao.getPlayersForGame(it.id) }.orEmpty()
         } else {
             emptyList()
         }
 
+        val normalizedStartMode = if (startMode == 1) 1 else 0
+        val normalizedBlankPts = if (doubleBlankPoints == 0) 0 else 50
         val now = System.currentTimeMillis()
         dao.clearCurrentGameFlag()
         val gameId = dao.insertGame(
@@ -143,7 +150,10 @@ class GameRepository(private val dao: SomaTremDao) {
                 updatedAt = now,
                 isFinished = false,
                 isCurrent = true,
-                activeRound = 12
+                activeRound = 12,
+                startMode = normalizedStartMode,
+                doubleBlankPoints = normalizedBlankPts,
+                rulesConfirmed = rulesConfirmed
             )
         )
 
@@ -174,7 +184,10 @@ class GameRepository(private val dao: SomaTremDao) {
             updatedAt = now,
             isFinished = false,
             isCurrent = true,
-            activeRound = 12
+            activeRound = 12,
+            startMode = normalizedStartMode,
+            doubleBlankPoints = normalizedBlankPts,
+            rulesConfirmed = rulesConfirmed
         )
     }
 
@@ -291,6 +304,17 @@ class GameRepository(private val dao: SomaTremDao) {
             timestamp = System.currentTimeMillis(),
             activeRound = roundValue,
             isFinished = game.isFinished
+        )
+    }
+
+    suspend fun updateGameRules(gameId: Long, startMode: Int, doubleBlankPoints: Int) {
+        val normalizedStartMode = if (startMode == 1) 1 else 0
+        val normalizedBlankPts = if (doubleBlankPoints == 0) 0 else 50
+        dao.updateGameRules(
+            gameId = gameId,
+            timestamp = System.currentTimeMillis(),
+            startMode = normalizedStartMode,
+            doubleBlankPoints = normalizedBlankPts
         )
     }
 
