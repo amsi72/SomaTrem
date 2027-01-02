@@ -253,8 +253,8 @@ private fun RoundLabelCell(
     val sc = LocalScorecardColors.current
     val s = LocalAppStrings.current
     val bg = if (isActive) sc.activeRoundBackground else sc.headerBackground
-    val tileHeight = (height - 9.dp).coerceIn(18.dp, 25.dp)
-    val tileWidth = (tileHeight * 2.0f).coerceAtMost(width - 28.dp)
+    val tileHeight = (height - 4.dp).coerceAtLeast(22.dp)
+    val tileWidth = (width - 25.dp).coerceAtLeast(44.dp)
 
     Row(
         modifier = Modifier

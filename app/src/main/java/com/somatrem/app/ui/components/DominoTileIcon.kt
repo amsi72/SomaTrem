@@ -63,15 +63,16 @@ fun DominoTileIcon(
         )
 
         val halfW = w / 2f
-        val padX = halfW * 0.22f
-        val padY = h * 0.22f
+        val padX = halfW * 0.18f
+        val padY = h * 0.19f
         val innerW = halfW - 2f * padX
         val innerH = h - 2f * padY
+        val refSide = minOf(halfW, h)
 
         val pipRadius = when {
-            pipCount >= 10 -> (h * 0.068f).coerceAtLeast(1.1f)
-            pipCount >= 7 -> (h * 0.078f).coerceAtLeast(1.2f)
-            else -> (h * 0.092f).coerceAtLeast(1.4f)
+            pipCount >= 10 -> (refSide * 0.082f).coerceAtLeast(1.1f)
+            pipCount >= 7 -> (refSide * 0.095f).coerceAtLeast(1.2f)
+            else -> (refSide * 0.112f).coerceAtLeast(1.4f)
         }
 
         val leftPositions = pipPositions(pipCount)
@@ -82,6 +83,52 @@ fun DominoTileIcon(
 
             val rx = halfW + padX + nx * innerW
             drawCircle(color = pipColor, radius = pipRadius, center = Offset(rx, ly))
+        }
+    }
+}
+
+/**
+ * Desenho vetorial dos pontos (pips) de uma única face (metade) de dominó (0 a 12)
+ * para exibição dentro dos blocos coloridos de seleção visual.
+ */
+@Composable
+fun DominoHalfPipsIcon(
+    pipCount: Int,
+    pipColor: Color,
+    modifier: Modifier = Modifier,
+    width: Dp = 42.dp,
+    height: Dp = 36.dp
+) {
+    Canvas(modifier = modifier.size(width = width, height = height)) {
+        val w = size.width
+        val h = size.height
+        val corner = CornerRadius(h * 0.16f, h * 0.16f)
+        val borderStroke = (minOf(w, h) * 0.045f).coerceAtLeast(1f)
+
+        drawRoundRect(
+            color = pipColor.copy(alpha = 0.28f),
+            topLeft = Offset(borderStroke / 2f, borderStroke / 2f),
+            size = Size(w - borderStroke, h - borderStroke),
+            cornerRadius = corner,
+            style = Stroke(width = borderStroke)
+        )
+
+        val padX = w * 0.18f
+        val padY = h * 0.19f
+        val innerW = w - 2f * padX
+        val innerH = h - 2f * padY
+        val refSide = minOf(w, h)
+
+        val pipRadius = when {
+            pipCount >= 10 -> (refSide * 0.078f).coerceAtLeast(1.2f)
+            pipCount >= 7 -> (refSide * 0.092f).coerceAtLeast(1.3f)
+            else -> (refSide * 0.108f).coerceAtLeast(1.5f)
+        }
+
+        for ((nx, ny) in pipPositions(pipCount)) {
+            val cx = padX + nx * innerW
+            val cy = padY + ny * innerH
+            drawCircle(color = pipColor, radius = pipRadius, center = Offset(cx, cy))
         }
     }
 }

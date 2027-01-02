@@ -345,60 +345,85 @@ private fun TileColorSelectorDialog(
                     }
                 }
 
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                Column(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    (12 downTo 0).forEach { value ->
-                        val bgColor = dominoBlockDisplayColor(value)
-                        val isLight = isLightDominoBlock(value)
-                        val fgColor = if (isLight) Color(0xFF121726) else Color.White
-                        val count = countsByPip[value] ?: 0
-
-                        Box(
-                            modifier = Modifier
-                                .size(width = 66.dp, height = 54.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(bgColor)
-                                .border(
-                                    width = if (count > 0) 2.5.dp else 1.dp,
-                                    color = if (count > 0) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        Color.Black.copy(alpha = 0.25f)
-                                    },
-                                    shape = RoundedCornerShape(10.dp)
-                                )
-                                .clickable {
-                                    if (runningTotal + value <= GameConstants.MAX_SCORE) {
-                                        selectedBlocks.add(value)
-                                    }
-                                }
-                                .padding(4.dp),
-                            contentAlignment = Alignment.Center
+                    (12 downTo 0).toList().chunked(3).forEach { rowValues ->
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(
-                                text = value.toString(),
-                                color = fgColor,
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.ExtraBold
-                            )
-                            if (count > 0) {
-                                Box(
+                            rowValues.forEach { value ->
+                                val bgColor = dominoBlockDisplayColor(value)
+                                val isLight = isLightDominoBlock(value)
+                                val fgColor = if (isLight) Color(0xFF121726) else Color.White
+                                val count = countsByPip[value] ?: 0
+
+                                Row(
                                     modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(Color.Black.copy(alpha = 0.68f))
-                                        .padding(horizontal = 4.dp, vertical = 1.dp)
+                                        .weight(1f)
+                                        .height(60.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(bgColor)
+                                        .border(
+                                            width = if (count > 0) 2.5.dp else 1.dp,
+                                            color = if (count > 0) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                Color.Black.copy(alpha = 0.25f)
+                                            },
+                                            shape = RoundedCornerShape(10.dp)
+                                        )
+                                        .clickable {
+                                            if (runningTotal + value <= GameConstants.MAX_SCORE) {
+                                                selectedBlocks.add(value)
+                                            }
+                                        }
+                                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    Text(
-                                        text = "×$count",
-                                        color = Color.White,
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.Center,
+                                        modifier = Modifier.width(26.dp)
+                                    ) {
+                                        Text(
+                                            text = value.toString(),
+                                            color = fgColor,
+                                            fontSize = 16.sp,
+                                            lineHeight = 17.sp,
+                                            fontWeight = FontWeight.ExtraBold
+                                        )
+                                        if (count > 0) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(5.dp))
+                                                    .background(Color.Black.copy(alpha = 0.72f))
+                                                    .padding(horizontal = 4.dp, vertical = 0.5.dp)
+                                            ) {
+                                                Text(
+                                                    text = "×$count",
+                                                    color = Color.White,
+                                                    fontSize = 9.5.sp,
+                                                    lineHeight = 11.sp,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    DominoHalfPipsIcon(
+                                        pipCount = value,
+                                        pipColor = fgColor,
+                                        width = 42.dp,
+                                        height = 38.dp
                                     )
                                 }
+                            }
+                            repeat(3 - rowValues.size) {
+                                Spacer(modifier = Modifier.weight(1f))
                             }
                         }
                     }
