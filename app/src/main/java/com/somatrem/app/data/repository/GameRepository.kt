@@ -131,6 +131,7 @@ class GameRepository(private val dao: SomaTremDao) {
     suspend fun createNewGame(
         keepPlayers: Boolean,
         startMode: Int = 0,
+        firstTurnMode: Int = 0,
         doubleBlankPoints: Int = 50,
         rulesConfirmed: Boolean = false
     ): GameEntity {
@@ -141,6 +142,7 @@ class GameRepository(private val dao: SomaTremDao) {
         }
 
         val normalizedStartMode = if (startMode == 1) 1 else 0
+        val normalizedFirstTurnMode = if (firstTurnMode == 1) 1 else 0
         val normalizedBlankPts = if (doubleBlankPoints == 0) 0 else 50
         val now = System.currentTimeMillis()
         dao.clearCurrentGameFlag()
@@ -152,6 +154,7 @@ class GameRepository(private val dao: SomaTremDao) {
                 isCurrent = true,
                 activeRound = 12,
                 startMode = normalizedStartMode,
+                firstTurnMode = normalizedFirstTurnMode,
                 doubleBlankPoints = normalizedBlankPts,
                 rulesConfirmed = rulesConfirmed
             )
@@ -186,6 +189,7 @@ class GameRepository(private val dao: SomaTremDao) {
             isCurrent = true,
             activeRound = 12,
             startMode = normalizedStartMode,
+            firstTurnMode = normalizedFirstTurnMode,
             doubleBlankPoints = normalizedBlankPts,
             rulesConfirmed = rulesConfirmed
         )
@@ -307,13 +311,15 @@ class GameRepository(private val dao: SomaTremDao) {
         )
     }
 
-    suspend fun updateGameRules(gameId: Long, startMode: Int, doubleBlankPoints: Int) {
+    suspend fun updateGameRules(gameId: Long, startMode: Int, firstTurnMode: Int, doubleBlankPoints: Int) {
         val normalizedStartMode = if (startMode == 1) 1 else 0
+        val normalizedFirstTurnMode = if (firstTurnMode == 1) 1 else 0
         val normalizedBlankPts = if (doubleBlankPoints == 0) 0 else 50
         dao.updateGameRules(
             gameId = gameId,
             timestamp = System.currentTimeMillis(),
             startMode = normalizedStartMode,
+            firstTurnMode = normalizedFirstTurnMode,
             doubleBlankPoints = normalizedBlankPts
         )
     }

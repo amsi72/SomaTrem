@@ -424,10 +424,11 @@ private fun SomaTremRoot(viewModel: MainViewModel) {
     if (showRulesDialog || needsInitialRulesPrompt) {
         GameRulesDialog(
             currentStartMode = uiState.startMode,
+            currentFirstTurnMode = uiState.firstTurnMode,
             currentDoubleBlankPoints = uiState.doubleBlankPoints,
             isInitialPrompt = needsInitialRulesPrompt && !showRulesDialog,
-            onSave = { startMode, doubleBlankPts ->
-                viewModel.updateGameRules(startMode, doubleBlankPts)
+            onSave = { startMode, firstTurnMode, doubleBlankPts ->
+                viewModel.updateGameRules(startMode, firstTurnMode, doubleBlankPts)
                 showRulesDialog = false
             },
             onDismiss = { showRulesDialog = false }
@@ -506,20 +507,23 @@ private fun SomaTremRoot(viewModel: MainViewModel) {
     if (showNewGameDialog) {
         NewGameDialog(
             initialStartMode = uiState.startMode,
+            initialFirstTurnMode = uiState.firstTurnMode,
             initialDoubleBlankPoints = uiState.doubleBlankPoints,
-            onStartKeepPlayers = { startMode, doubleBlankPts ->
+            onStartKeepPlayers = { startMode, firstTurnMode, doubleBlankPts ->
                 showNewGameDialog = false
                 viewModel.startNewGame(
                     keepPlayers = true,
                     startMode = startMode,
+                    firstTurnMode = firstTurnMode,
                     doubleBlankPoints = doubleBlankPts
                 )
             },
-            onStartResetAll = { startMode, doubleBlankPts ->
+            onStartResetAll = { startMode, firstTurnMode, doubleBlankPts ->
                 showNewGameDialog = false
                 viewModel.startNewGame(
                     keepPlayers = false,
                     startMode = startMode,
+                    firstTurnMode = firstTurnMode,
                     doubleBlankPoints = doubleBlankPts
                 )
             },

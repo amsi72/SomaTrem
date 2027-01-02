@@ -89,7 +89,8 @@ object UpdateChecker {
         try {
             val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
             val safeName = release.versionName.replace(Regex("[^0-9A-Za-z._-]"), "_")
-            val targetFile = File(updatesDir, "SomaTrem-$safeName.apk")
+            val suffix = if (BuildConfig.HAS_CAMERA_SCANNER) "" else "-lite"
+            val targetFile = File(updatesDir, "SomaTrem-$safeName$suffix.apk")
             if (targetFile.exists()) targetFile.delete()
 
             val url = URL(release.apkDownloadUrl)

@@ -78,6 +78,8 @@ import kotlin.math.sin
 private fun MatchRulesSelectorSection(
     startMode: Int,
     onStartModeChange: (Int) -> Unit,
+    firstTurnMode: Int,
+    onFirstTurnModeChange: (Int) -> Unit,
     doubleBlankPoints: Int,
     onDoubleBlankChange: (Int) -> Unit
 ) {
@@ -104,6 +106,54 @@ private fun MatchRulesSelectorSection(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { onStartModeChange(value) }
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = if (selected) {
+                            Icons.Rounded.RadioButtonChecked
+                        } else {
+                            Icons.Rounded.RadioButtonUnchecked
+                        },
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(2.dp))
+
+        Text(
+            text = s.ruleFirstTurnLabel,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.primary
+        )
+        listOf(
+            1 to s.ruleFirstTurnShort,
+            0 to s.ruleFirstTurnLong
+        ).forEach { (value, label) ->
+            val selected = firstTurnMode == value
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = if (selected) {
+                    MaterialTheme.colorScheme.primaryContainer
+                } else {
+                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onFirstTurnModeChange(value) }
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -187,19 +237,21 @@ private fun MatchRulesSelectorSection(
 @Composable
 fun GameRulesDialog(
     currentStartMode: Int,
+    currentFirstTurnMode: Int,
     currentDoubleBlankPoints: Int,
     isInitialPrompt: Boolean,
-    onSave: (startMode: Int, doubleBlankPoints: Int) -> Unit,
+    onSave: (startMode: Int, firstTurnMode: Int, doubleBlankPoints: Int) -> Unit,
     onDismiss: () -> Unit
 ) {
     val s = LocalAppStrings.current
     var startMode by rememberSaveable(currentStartMode) { mutableIntStateOf(currentStartMode) }
+    var firstTurnMode by rememberSaveable(currentFirstTurnMode) { mutableIntStateOf(currentFirstTurnMode) }
     var doubleBlankPoints by rememberSaveable(currentDoubleBlankPoints) { mutableIntStateOf(currentDoubleBlankPoints) }
 
     AlertDialog(
         onDismissRequest = {
             if (isInitialPrompt) {
-                onSave(startMode, doubleBlankPoints)
+                onSave(startMode, firstTurnMode, doubleBlankPoints)
             } else {
                 onDismiss()
             }
@@ -218,13 +270,15 @@ fun GameRulesDialog(
                 MatchRulesSelectorSection(
                     startMode = startMode,
                     onStartModeChange = { startMode = it },
+                    firstTurnMode = firstTurnMode,
+                    onFirstTurnModeChange = { firstTurnMode = it },
                     doubleBlankPoints = doubleBlankPoints,
                     onDoubleBlankChange = { doubleBlankPoints = it }
                 )
             }
         },
         confirmButton = {
-            Button(onClick = { onSave(startMode, doubleBlankPoints) }) {
+            Button(onClick = { onSave(startMode, firstTurnMode, doubleBlankPoints) }) {
                 Text(
                     text = if (isInitialPrompt) s.startMatchBtn else s.confirm,
                     fontWeight = FontWeight.Bold
@@ -246,13 +300,15 @@ fun GameRulesDialog(
 @Composable
 fun NewGameDialog(
     initialStartMode: Int,
+    initialFirstTurnMode: Int,
     initialDoubleBlankPoints: Int,
-    onStartKeepPlayers: (startMode: Int, doubleBlankPoints: Int) -> Unit,
-    onStartResetAll: (startMode: Int, doubleBlankPoints: Int) -> Unit,
+    onStartKeepPlayers: (startMode: Int, firstTurnMode: Int, doubleBlankPoints: Int) -> Unit,
+    onStartResetAll: (startMode: Int, firstTurnMode: Int, doubleBlankPoints: Int) -> Unit,
     onDismiss: () -> Unit
 ) {
     val s = LocalAppStrings.current
     var startMode by rememberSaveable(initialStartMode) { mutableIntStateOf(initialStartMode) }
+    var firstTurnMode by rememberSaveable(initialFirstTurnMode) { mutableIntStateOf(initialFirstTurnMode) }
     var doubleBlankPoints by rememberSaveable(initialDoubleBlankPoints) { mutableIntStateOf(initialDoubleBlankPoints) }
 
     AlertDialog(
@@ -266,6 +322,8 @@ fun NewGameDialog(
                 MatchRulesSelectorSection(
                     startMode = startMode,
                     onStartModeChange = { startMode = it },
+                    firstTurnMode = firstTurnMode,
+                    onFirstTurnModeChange = { firstTurnMode = it },
                     doubleBlankPoints = doubleBlankPoints,
                     onDoubleBlankChange = { doubleBlankPoints = it }
                 )
@@ -276,7 +334,7 @@ fun NewGameDialog(
             }
         },
         confirmButton = {
-            Button(onClick = { onStartKeepPlayers(startMode, doubleBlankPoints) }) {
+            Button(onClick = { onStartKeepPlayers(startMode, firstTurnMode, doubleBlankPoints) }) {
                 Text(s.keepPlayers)
             }
         },
@@ -285,7 +343,7 @@ fun NewGameDialog(
                 TextButton(onClick = onDismiss) {
                     Text(s.cancel)
                 }
-                OutlinedButton(onClick = { onStartResetAll(startMode, doubleBlankPoints) }) {
+                OutlinedButton(onClick = { onStartResetAll(startMode, firstTurnMode, doubleBlankPoints) }) {
                     Text(s.clearAll)
                 }
             }

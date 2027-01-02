@@ -11,3 +11,10 @@
 *.keystore
 *.jks
 !gradle/wrapper/gradle-wrapper.jar
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.sqlite-*
+/app/schemas/
+somatrem_backup*.json

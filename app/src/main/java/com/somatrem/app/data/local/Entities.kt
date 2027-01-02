@@ -22,6 +22,8 @@ data class GameEntity(
     val activeRound: Int = 12,
     @ColumnInfo(name = "start_mode", defaultValue = "0")
     val startMode: Int = 0,
+    @ColumnInfo(name = "first_turn_mode", defaultValue = "0")
+    val firstTurnMode: Int = 0,
     @ColumnInfo(name = "double_blank_points", defaultValue = "50")
     val doubleBlankPoints: Int = 50,
     @ColumnInfo(name = "rules_confirmed", defaultValue = "0")

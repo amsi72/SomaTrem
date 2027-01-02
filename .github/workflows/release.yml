@@ -114,7 +114,7 @@ jobs:
           echo "APK_PATH=${APK_DST}" >> "$GITHUB_ENV"
           echo "APK_LITE_PATH=${APK_LITE_DST}" >> "$GITHUB_ENV"
 
-      - name: Publish Public GitHub Release (Traditional Full APK Only)
+      - name: Publish Public GitHub Release (Full and Lite APKs)
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
@@ -122,29 +122,23 @@ jobs:
           name: SomaTrem ${{ env.VERSION_NAME }}
           draft: false
           prerelease: false
-          files: ${{ env.APK_PATH }}
+          files: |
+            ${{ env.APK_PATH }}
+            ${{ env.APK_LITE_PATH }}
           body: |
             ## SomaTrem ${{ env.VERSION_NAME }}
 
-            - Cartela clássica de Mexican Train (Duplo 12 ao 0) com `Sub Total` e `Game Total` automáticos.
-            - 2 a 12 jogadores com nome e cor do trem personalizáveis.
-            - Entrada manual de pontos e leitura local por foto com revisão.
-            - Manual rápido integrado 100% offline.
-            - Temas: Cartela Clássica, Escuro e AMOLED.
+            - **Versão Completa (`SomaTrem-${{ env.VERSION_NAME }}.apk`):** inclui leitura óptica de pontos via câmera com modelos neurais locais.
+            - **Versão Lite (`SomaTrem-${{ env.VERSION_NAME }}-lite.apk`):** tamanho reduzido (~12 MB, sem câmera/modelos) para aparelhos com pouco espaço.
+            - **Atualização inteligente:** o app detecta automaticamente qual edição está instalada (`Completa` ou `Lite`) e baixa o APK correspondente, preservando todo o banco de dados local.
 
-            **Instalação:** baixe o arquivo `SomaTrem-${{ env.VERSION_NAME }}.apk` e abra no Android (8.0+).
             © 2026 Amsi72.
 
-      - name: Upload Separate Lite APK (Extra Download Only — Not in Release)
-        uses: actions/upload-artifact@v4
-        with:
-          name: SomaTrem-${{ env.VERSION_NAME }}-lite
-          path: ${{ env.APK_LITE_PATH }}
-          retention-days: 90
-
-      - name: Upload Full Artifact (manual run)
+      - name: Upload Artifacts (manual run)
         if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v4
         with:
           name: SomaTrem-${{ env.VERSION_NAME }}
-          path: ${{ env.APK_PATH }}
+          path: |
+            ${{ env.APK_PATH }}
+            ${{ env.APK_LITE_PATH }}

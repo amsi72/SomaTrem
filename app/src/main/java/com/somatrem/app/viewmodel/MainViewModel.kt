@@ -46,6 +46,7 @@ data class MainUiState(
     val activeRound: Int = 12,
     val isFinished: Boolean = false,
     val startMode: Int = 0,
+    val firstTurnMode: Int = 0,
     val doubleBlankPoints: Int = 50,
     val rulesConfirmed: Boolean = true,
     val hasAnyScore: Boolean = false,
@@ -170,6 +171,7 @@ class MainViewModel(
                 activeRound = game.activeRound,
                 isFinished = game.isFinished,
                 startMode = game.startMode,
+                firstTurnMode = game.firstTurnMode,
                 doubleBlankPoints = game.doubleBlankPoints,
                 rulesConfirmed = game.rulesConfirmed,
                 hasAnyScore = scoreEntities.isNotEmpty(),
@@ -416,6 +418,7 @@ class MainViewModel(
     fun startNewGame(
         keepPlayers: Boolean,
         startMode: Int = uiState.value.startMode,
+        firstTurnMode: Int = uiState.value.firstTurnMode,
         doubleBlankPoints: Int = uiState.value.doubleBlankPoints
     ) {
         viewModelScope.launch {
@@ -423,17 +426,18 @@ class MainViewModel(
             repository.createNewGame(
                 keepPlayers = keepPlayers,
                 startMode = startMode,
+                firstTurnMode = firstTurnMode,
                 doubleBlankPoints = doubleBlankPoints,
                 rulesConfirmed = true
             )
         }
     }
 
-    fun updateGameRules(startMode: Int, doubleBlankPoints: Int) {
+    fun updateGameRules(startMode: Int, firstTurnMode: Int, doubleBlankPoints: Int) {
         val gameId = uiState.value.gameId
         if (gameId <= 0L) return
         viewModelScope.launch {
-            repository.updateGameRules(gameId, startMode, doubleBlankPoints)
+            repository.updateGameRules(gameId, startMode, firstTurnMode, doubleBlankPoints)
         }
     }
 
