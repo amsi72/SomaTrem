@@ -96,7 +96,27 @@ object OpenCvDominoHelper {
             val grayBytes = ByteArray(ww * wh)
             gray.get(0, 0, grayBytes)
 
-            Imgproc.threshold(gray, darkMask, 126.0, 255.0, Imgproc.THRESH_BINARY_INV)
+            val hist = IntArray(256)
+            val stepSample = ((ww * wh) / 2048).coerceAtLeast(1)
+            var sIdx = 0
+            var sCount = 0
+            while (sIdx < grayBytes.size) {
+                hist[grayBytes[sIdx].toInt() and 0xFF]++
+                sCount++
+                sIdx += stepSample
+            }
+            val targetP80 = (sCount * 80) / 100
+            var acc = 0
+            var p80Lum = 180
+            for (lv in 0..255) {
+                acc += hist[lv]
+                if (acc >= targetP80) {
+                    p80Lum = lv
+                    break
+                }
+            }
+            val adaptiveDarkThresh = (p80Lum * 0.74).coerceIn(126.0, 154.0)
+            Imgproc.threshold(gray, darkMask, adaptiveDarkThresh, 255.0, Imgproc.THRESH_BINARY_INV)
 
             val blockDivs = intArrayOf(14, 24, 40)
             val sampleDf = floatArrayOf(0.18f, 0.38f, 0.62f, 0.82f)

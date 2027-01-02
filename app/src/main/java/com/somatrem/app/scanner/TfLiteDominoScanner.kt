@@ -118,29 +118,38 @@ class TfLiteDominoScanner(
 
         try {
             val options = Interpreter.Options().apply { numThreads = 4 }
-            val neuralProposals = runDetector(detBuffer, workBmp, options)
+            val neuralProposals = runMultiScaleDetector(detBuffer, workBmp, options)
             val openCvProposals = OpenCvDominoHelper.proposeHalvesFromDividers(workBmp)
 
-            val mergedProposals = ArrayList<HalfTileProposal>(neuralProposals.size + openCvProposals.size)
-            if (prioritizeOpenCv) {
-                mergedProposals.addAll(openCvProposals.sortedByDescending { it.score })
-                mergedProposals.addAll(neuralProposals.sortedByDescending { it.score })
-            } else {
-                mergedProposals.addAll(neuralProposals.sortedByDescending { it.score })
-                mergedProposals.addAll(openCvProposals.sortedByDescending { it.score })
+            // Pré-NMS separado por origem para que uma caixa neural não-retificada nunca descarte
+            // precocemente um recorte OpenCV com retificação de perspectiva 96×96 antes do classificador!
+            val dedupNeural = ArrayList<HalfTileProposal>()
+            for (cand in neuralProposals.sortedByDescending { it.score }) {
+                val overlaps = dedupNeural.any { kept ->
+                    boxOverlapMetric(cand.x1, cand.y1, cand.x2, cand.y2, kept.x1, kept.y1, kept.x2, kept.y2) >= 0.52f
+                }
+                if (!overlaps) dedupNeural.add(cand)
             }
 
-            // Pré-NMS para evitar classificar caixas idênticas duas vezes
-            val dedup = ArrayList<HalfTileProposal>()
-            for (cand in mergedProposals) {
-                val overlaps = dedup.any { kept ->
-                    boxOverlapMetric(cand.x1, cand.y1, cand.x2, cand.y2, kept.x1, kept.y1, kept.x2, kept.y2) >= 0.48f
+            val dedupOpenCv = ArrayList<HalfTileProposal>()
+            for (cand in openCvProposals.sortedByDescending { it.score }) {
+                val overlaps = dedupOpenCv.any { kept ->
+                    boxOverlapMetric(cand.x1, cand.y1, cand.x2, cand.y2, kept.x1, kept.y1, kept.x2, kept.y2) >= 0.52f
                 }
                 if (!overlaps) {
-                    dedup.add(cand)
+                    dedupOpenCv.add(cand)
                 } else {
                     cand.rectifiedCrop96?.recycle()
                 }
+            }
+
+            val dedup = ArrayList<HalfTileProposal>(dedupNeural.size + dedupOpenCv.size)
+            if (prioritizeOpenCv) {
+                dedup.addAll(dedupOpenCv)
+                dedup.addAll(dedupNeural)
+            } else {
+                dedup.addAll(dedupNeural)
+                dedup.addAll(dedupOpenCv)
             }
 
             val verified = ArrayList<VerifiedHalf>()
@@ -175,10 +184,8 @@ class TfLiteDominoScanner(
                             crop96.recycle()
                         }
 
-                        val probs = classifyWith4RotationTta(clsInterpreter, clsInput, clsOut, pixels96)
-                        val bgProb = probs[BG_CLASS]
-                        val fgProb = 1f - bgProb
-
+                        var probs = classifyWith4RotationTta(clsInterpreter, clsInput, clsOut, pixels96)
+                        var fgProb = 1f - probs[BG_CLASS]
                         var bestPips = 0
                         var bestPipProb = probs[0]
                         for (c in 1..15) {
@@ -188,11 +195,48 @@ class TfLiteDominoScanner(
                             }
                         }
 
-                        val minFg = if (cand.fromNeuralDetector) 0.64f else 0.80f
-                        val minPipP = if (cand.fromNeuralDetector) 0.36f else 0.55f
+                        // Refinamento de escala (0.88x) para propostas neurais com borda de mesa ou face vizinha
+                        if (cand.fromNeuralDetector && (fgProb < 0.78f || bestPipProb < 0.58f) && bw >= 22f && bh >= 22f) {
+                            val insetX = bw * 0.06f
+                            val insetY = bh * 0.06f
+                            val tx1 = (cand.x1 + insetX).roundToInt().coerceIn(0, W - 2)
+                            val ty1 = (cand.y1 + insetY).roundToInt().coerceIn(0, H - 2)
+                            val tx2 = (cand.x2 - insetX).roundToInt().coerceIn(tx1 + 1, W)
+                            val ty2 = (cand.y2 - insetY).roundToInt().coerceIn(ty1 + 1, H)
+                            val tSub = Bitmap.createBitmap(workBmp, tx1, ty1, tx2 - tx1, ty2 - ty1)
+                            val tScaled = Bitmap.createScaledBitmap(tSub, CLS_SIZE, CLS_SIZE, true)
+                            if (tScaled !== tSub) tSub.recycle()
+                            tScaled.getPixels(pixels96, 0, CLS_SIZE, 0, 0, CLS_SIZE, CLS_SIZE)
+                            tScaled.recycle()
+
+                            val tightProbs = classifyWith4RotationTta(clsInterpreter, clsInput, clsOut, pixels96)
+                            val tightFg = 1f - tightProbs[BG_CLASS]
+                            var tightBestPips = 0
+                            var tightBestProb = tightProbs[0]
+                            for (c in 1..15) {
+                                if (tightProbs[c] > tightBestProb) {
+                                    tightBestProb = tightProbs[c]
+                                    tightBestPips = c
+                                }
+                            }
+                            if (tightFg * tightBestProb > fgProb * bestPipProb) {
+                                probs = tightProbs
+                                fgProb = tightFg
+                                bestPips = tightBestPips
+                                bestPipProb = tightBestProb
+                            }
+                        }
+
+                        val minFg = if (cand.fromNeuralDetector) 0.62f else 0.72f
+                        val minPipP = if (cand.fromNeuralDetector) 0.35f else 0.44f
                         if (fgProb < minFg || bestPipProb < minPipP) continue
 
-                        val combined = 0.5f * cand.score + 0.5f * bestPipProb
+                        val combined = if (cand.fromNeuralDetector) {
+                            0.35f * cand.score + 0.65f * (fgProb * bestPipProb)
+                        } else {
+                            val bonus = if (prioritizeOpenCv) 0.04f else 0f
+                            (0.35f * fgProb + 0.65f * bestPipProb + bonus).coerceAtMost(1f)
+                        }
                         verified.add(
                             VerifiedHalf(
                                 combinedScore = combined,
@@ -214,7 +258,7 @@ class TfLiteDominoScanner(
             val sizeFiltered = if (verified.size >= 3) {
                 val sortedAreas = verified.map { it.area }.sorted()
                 val medianArea = sortedAreas[sortedAreas.size / 2]
-                verified.filter { it.area in (medianArea * 0.35f)..(medianArea * 2.60f) }
+                verified.filter { it.area in (medianArea * 0.32f)..(medianArea * 2.75f) }
             } else {
                 verified
             }
@@ -289,23 +333,71 @@ class TfLiteDominoScanner(
         }
     }
 
-    private fun runDetector(
+    private fun runMultiScaleDetector(
         detBuffer: ByteBuffer,
         workBmp: Bitmap,
         options: Interpreter.Options
     ): List<HalfTileProposal> {
         val W = workBmp.width
         val H = workBmp.height
+        val all = ArrayList<HalfTileProposal>()
+        detBuffer.rewind()
+        Interpreter(detBuffer, options).use { interpreter ->
+            // 1. Quadro completo
+            all.addAll(runDetectorOnWindow(interpreter, workBmp, 0, 0, W, H, isSubWindow = false))
+
+            // 2. Quadrantes 2×2 sobrepostos (64% × 64%) para separar metades vizinhas na grade 28×28
+            if (W >= 420 && H >= 420) {
+                val winW = (W * 0.64f).roundToInt().coerceIn(224, W)
+                val winH = (H * 0.64f).roundToInt().coerceIn(224, H)
+                val xOffsets = intArrayOf(0, W - winW)
+                val yOffsets = intArrayOf(0, H - winH)
+                for (oy in yOffsets) {
+                    for (ox in xOffsets) {
+                        val sub = Bitmap.createBitmap(workBmp, ox, oy, winW, winH)
+                        try {
+                            all.addAll(
+                                runDetectorOnWindow(
+                                    interpreter = interpreter,
+                                    windowBmp = sub,
+                                    offsetX = ox,
+                                    offsetY = oy,
+                                    fullW = W,
+                                    fullH = H,
+                                    isSubWindow = true
+                                )
+                            )
+                        } finally {
+                            if (sub !== workBmp) sub.recycle()
+                        }
+                    }
+                }
+            }
+        }
+        return all
+    }
+
+    private fun runDetectorOnWindow(
+        interpreter: Interpreter,
+        windowBmp: Bitmap,
+        offsetX: Int,
+        offsetY: Int,
+        fullW: Int,
+        fullH: Int,
+        isSubWindow: Boolean
+    ): List<HalfTileProposal> {
+        val W = windowBmp.width
+        val H = windowBmp.height
         val scale = min(DET_SIZE.toFloat() / W.toFloat(), DET_SIZE.toFloat() / H.toFloat())
         val nw = (W * scale).roundToInt().coerceIn(1, DET_SIZE)
         val nh = (H * scale).roundToInt().coerceIn(1, DET_SIZE)
         val padX = (DET_SIZE - nw) / 2
         val padY = (DET_SIZE - nh) / 2
 
-        val resized = Bitmap.createScaledBitmap(workBmp, nw, nh, true)
+        val resized = Bitmap.createScaledBitmap(windowBmp, nw, nh, true)
         val resPx = IntArray(nw * nh)
         resized.getPixels(resPx, 0, nw, 0, 0, nw, nh)
-        if (resized !== workBmp) resized.recycle()
+        if (resized !== windowBmp) resized.recycle()
 
         // Cor mediana de preenchimento do letterbox (igual ao pipeline de treino)
         val padColor = estimateMedianColor(resPx)
@@ -324,15 +416,13 @@ class TfLiteDominoScanner(
         inputBuf.rewind()
 
         val out = Array(1) { Array(DET_GRID) { Array(DET_GRID) { FloatArray(5) } } }
-        detBuffer.rewind()
-        Interpreter(detBuffer, options).use { interpreter ->
-            interpreter.run(inputBuf, out)
-        }
+        interpreter.run(inputBuf, out)
 
         val gridOut = out[0]
         val stride = DET_SIZE.toFloat() / DET_GRID.toFloat()
         val proposals = ArrayList<HalfTileProposal>()
-        val hmThresh = 0.20f
+        val hmThresh = if (isSubWindow) 0.22f else 0.19f
+        val cutMargin = 8f
 
         for (gy in 0 until DET_GRID) {
             for (gx in 0 until DET_GRID) {
@@ -358,14 +448,27 @@ class TfLiteDominoScanner(
 
                 val cxDet = (gx + dx) * stride
                 val cyDet = (gy + dy) * stride
-                val cxOrig = (cxDet - padX) / scale
-                val cyOrig = (cyDet - padY) / scale
+                val cxWin = (cxDet - padX) / scale
+                val cyWin = (cyDet - padY) / scale
                 val sideOrig = max(bw * DET_SIZE / scale, bh * DET_SIZE / scale) * 1.05f
 
-                val x1 = (cxOrig - sideOrig * 0.5f).coerceIn(0f, W.toFloat())
-                val y1 = (cyOrig - sideOrig * 0.5f).coerceIn(0f, H.toFloat())
-                val x2 = (cxOrig + sideOrig * 0.5f).coerceIn(0f, W.toFloat())
-                val y2 = (cyOrig + sideOrig * 0.5f).coerceIn(0f, H.toFloat())
+                val wx1 = (cxWin - sideOrig * 0.5f).coerceIn(0f, W.toFloat())
+                val wy1 = (cyWin - sideOrig * 0.5f).coerceIn(0f, H.toFloat())
+                val wx2 = (cxWin + sideOrig * 0.5f).coerceIn(0f, W.toFloat())
+                val wy2 = (cyWin + sideOrig * 0.5f).coerceIn(0f, H.toFloat())
+
+                // Descarta metades cortadas pela borda interna do quadrante
+                if (isSubWindow) {
+                    if (offsetX > 0 && wx1 < cutMargin) continue
+                    if (offsetX + W < fullW && wx2 > W - cutMargin) continue
+                    if (offsetY > 0 && wy1 < cutMargin) continue
+                    if (offsetY + H < fullH && wy2 > H - cutMargin) continue
+                }
+
+                val x1 = (offsetX + wx1).coerceIn(0f, fullW.toFloat())
+                val y1 = (offsetY + wy1).coerceIn(0f, fullH.toFloat())
+                val x2 = (offsetX + wx2).coerceIn(0f, fullW.toFloat())
+                val y2 = (offsetY + wy2).coerceIn(0f, fullH.toFloat())
                 if ((x2 - x1) >= 14f && (y2 - y1) >= 14f) {
                     proposals.add(
                         HalfTileProposal(

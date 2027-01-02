@@ -25,6 +25,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -60,6 +66,20 @@ fun ScorecardTable(
     val s = LocalAppStrings.current
     val horizontalScroll = rememberScrollState()
     val verticalScroll = rememberScrollState()
+
+    val playerIdsOrder = remember(players) { players.map { it.id } }
+    var previousOrder by remember { mutableStateOf<List<Long>>(emptyList()) }
+    var previousCount by remember { mutableIntStateOf(0) }
+    LaunchedEffect(playerIdsOrder) {
+        if (previousCount == playerIdsOrder.size &&
+            previousOrder.isNotEmpty() &&
+            previousOrder != playerIdsOrder
+        ) {
+            horizontalScroll.animateScrollTo(0)
+        }
+        previousOrder = playerIdsOrder
+        previousCount = playerIdsOrder.size
+    }
 
     BoxWithConstraints(
         modifier = modifier

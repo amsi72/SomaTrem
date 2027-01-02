@@ -134,10 +134,12 @@ fun CameraScannerScreen(
     isScanning: Boolean,
     scanResult: DominoScanResult?,
     capturedBitmap: Bitmap?,
+    previousReadings: List<Int> = emptyList(),
     onSelectMode: (ScanEngineMode) -> Unit,
     onImportTfLiteModel: (Uri) -> Unit,
     onPhotoCaptured: (Bitmap) -> Unit,
     onRetry: () -> Unit,
+    onTakeNextCapture: (Int) -> Unit = {},
     onConfirmScore: (Int) -> Unit,
     onClose: () -> Unit
 ) {
@@ -183,9 +185,11 @@ fun CameraScannerScreen(
                     bitmap = capturedBitmap,
                     isScanning = isScanning,
                     scanResult = scanResult,
+                    previousReadings = previousReadings,
                     onSelectMode = onSelectMode,
                     onPickTfLiteModel = { modelPickerLauncher.launch(arrayOf("*/*")) },
                     onRetry = onRetry,
+                    onTakeNextCapture = onTakeNextCapture,
                     onConfirmScore = onConfirmScore,
                     onClose = onClose
                 )
@@ -201,6 +205,7 @@ fun CameraScannerScreen(
                     target = target,
                     selectedMode = selectedMode,
                     hasTfLiteModel = hasTfLiteModel,
+                    previousReadings = previousReadings,
                     onSelectMode = onSelectMode,
                     onPickTfLiteModel = { modelPickerLauncher.launch(arrayOf("*/*")) },
                     onPhotoCaptured = onPhotoCaptured,
@@ -264,6 +269,7 @@ private fun CameraPreviewContent(
     target: CameraTarget,
     selectedMode: ScanEngineMode,
     hasTfLiteModel: Boolean,
+    previousReadings: List<Int>,
     onSelectMode: (ScanEngineMode) -> Unit,
     onPickTfLiteModel: () -> Unit,
     onPhotoCaptured: (Bitmap) -> Unit,
@@ -509,8 +515,14 @@ private fun CameraPreviewContent(
                 color = Color.Black.copy(alpha = 0.68f),
                 shape = RoundedCornerShape(12.dp)
             ) {
+                val nextPhotoNum = previousReadings.size + 1
+                val progressPrefix = if (previousReadings.isNotEmpty()) {
+                    "Foto $nextPhotoNum (${previousReadings.joinToString(", ")} ${s.ptsSuffix}) • "
+                } else {
+                    "Foto 1/3 • "
+                }
                 Text(
-                    text = captureError ?: "Enquadre apenas as pedras dentro da moldura verde (${selectedMode.label})",
+                    text = captureError ?: "${progressPrefix}Enquadre apenas as pedras dentro da moldura verde (${selectedMode.label})",
                     style = MaterialTheme.typography.bodyMedium,
                     color = Color.White,
                     textAlign = TextAlign.Center,
@@ -567,13 +579,18 @@ private fun ScanReviewContent(
     bitmap: Bitmap,
     isScanning: Boolean,
     scanResult: DominoScanResult?,
+    previousReadings: List<Int>,
     onSelectMode: (ScanEngineMode) -> Unit,
     onPickTfLiteModel: () -> Unit,
     onRetry: () -> Unit,
+    onTakeNextCapture: (Int) -> Unit,
     onConfirmScore: (Int) -> Unit,
     onClose: () -> Unit
 ) {
     val s = LocalAppStrings.current
+    var currentPhotoReading by rememberSaveable(scanResult) {
+        mutableStateOf(scanResult?.totalPoints ?: 0)
+    }
     var scoreText by rememberSaveable(scanResult) {
         mutableStateOf(scanResult?.totalPoints?.toString() ?: "0")
     }
@@ -582,9 +599,24 @@ private fun ScanReviewContent(
     var pipsEditedManually by remember { mutableStateOf(false) }
     var boxSize by remember { mutableStateOf(IntSize.Zero) }
 
+    val allReadings = remember(previousReadings, currentPhotoReading) {
+        previousReadings + currentPhotoReading
+    }
+    val totalCaptures = allReadings.size
+    val consensus = remember(allReadings) {
+        ScoreCalculator.consensusScore(allReadings)
+    }
+
     LaunchedEffect(scanResult) {
         if (scanResult != null) {
-            scoreText = scanResult.totalPoints.toString()
+            currentPhotoReading = scanResult.totalPoints
+            val candidateReadings = previousReadings + scanResult.totalPoints
+            val autoConsensus = if (candidateReadings.size >= 3) {
+                ScoreCalculator.consensusScore(candidateReadings)?.first
+            } else {
+                null
+            }
+            scoreText = (autoConsensus ?: scanResult.totalPoints).toString()
             editablePips.clear()
             editablePips.addAll(scanResult.normalizedPips)
             pipsEditedManually = false
@@ -686,7 +718,9 @@ private fun ScanReviewContent(
                             if (hitIdx >= 0) {
                                 editablePips.removeAt(hitIdx)
                                 pipsEditedManually = true
-                                scoreText = (currentVal - 1).coerceAtLeast(0).toString()
+                                val nextVal = (currentVal - 1).coerceAtLeast(0)
+                                currentPhotoReading = nextVal
+                                scoreText = nextVal.toString()
                             } else {
                                 val defaultNr = if (editablePips.isNotEmpty()) {
                                     editablePips[editablePips.size / 2].nr
@@ -695,7 +729,9 @@ private fun ScanReviewContent(
                                 }
                                 editablePips.add(NormalizedPip(nx = nx, ny = ny, nr = defaultNr))
                                 pipsEditedManually = true
-                                scoreText = (currentVal + 1).coerceAtMost(GameConstants.MAX_SCORE).toString()
+                                val nextVal = (currentVal + 1).coerceAtMost(GameConstants.MAX_SCORE)
+                                currentPhotoReading = nextVal
+                                scoreText = nextVal.toString()
                             }
                         }
                     }
@@ -968,31 +1004,102 @@ private fun ScanReviewContent(
                     )
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(12.dp))
+
+                // Verificação por múltiplas capturas (mínimo de 3 imagens + consenso por repetição)
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = when {
+                        totalCaptures >= 3 && consensus != null -> MaterialTheme.colorScheme.primaryContainer
+                        totalCaptures >= 3 -> MaterialTheme.colorScheme.secondaryContainer
+                        else -> MaterialTheme.colorScheme.surfaceVariant
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = String.format(s.captureProgressFormat, totalCaptures),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = allReadings.mapIndexed { idx, v -> "#${idx + 1}: $v ${s.ptsSuffix}" }
+                                .joinToString("  •  "),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        val statusText = when {
+                            totalCaptures < 3 -> s.needThreeCapturesMsg
+                            consensus != null -> String.format(
+                                s.consensusConfirmedFormat,
+                                consensus.first,
+                                consensus.second
+                            )
+                            else -> s.consensusPendingMsg
+                        }
+                        Text(
+                            text = statusText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     OutlinedButton(
                         onClick = onRetry,
                         modifier = Modifier.weight(1f)
                     ) {
-                        Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Nova foto")
+                        Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(s.retakeCurrentPhotoBtn)
                     }
-                    Button(
-                        onClick = {
-                            val finalScore = ScoreCalculator.parseScoreSafely(scoreText) ?: 0
-                            onConfirmScore(finalScore)
-                        },
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(s.confirm, fontWeight = FontWeight.Bold)
+                    if (totalCaptures < 3) {
+                        Button(
+                            onClick = { onTakeNextCapture(currentPhotoReading) },
+                            modifier = Modifier.weight(1.2f)
+                        ) {
+                            Icon(Icons.Rounded.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = String.format(s.nextCaptureBtnFormat, totalCaptures + 1),
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    } else {
+                        OutlinedButton(
+                            onClick = { onTakeNextCapture(currentPhotoReading) },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Rounded.CameraAlt, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(s.extraCaptureBtn)
+                        }
                     }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Button(
+                    onClick = {
+                        val finalScore = ScoreCalculator.parseScoreSafely(scoreText) ?: 0
+                        onConfirmScore(finalScore)
+                    },
+                    enabled = totalCaptures >= 3,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(s.confirm, fontWeight = FontWeight.Bold)
                 }
             }
         }

@@ -67,4 +67,22 @@ class ScoreCalculatorTest {
         assertEquals(42, ScoreCalculator.parseScoreSafely(" 42 "))
         assertEquals(999, ScoreCalculator.parseScoreSafely("1500"))
     }
+
+    @Test
+    fun defaultNameAndCapitalization_workCorrectly() {
+        assertTrue(ScoreCalculator.isDefaultPlayerName("Jogador 1"))
+        assertTrue(ScoreCalculator.isDefaultPlayerName("Player 8"))
+        assertTrue(ScoreCalculator.isDefaultPlayerName("Jugador 12"))
+        assertEquals(false, ScoreCalculator.isDefaultPlayerName("Carlos"))
+        assertEquals("Carlos", ScoreCalculator.capitalizeFirst("carlos"))
+        assertEquals("Ana Maria", ScoreCalculator.capitalizeFirst("ana Maria"))
+    }
+
+    @Test
+    fun consensusScore_detectsRepeatedReadingsAcrossCaptures() {
+        assertNull(ScoreCalculator.consensusScore(listOf(24)))
+        assertNull(ScoreCalculator.consensusScore(listOf(22, 24, 25)))
+        assertEquals(24 to 2, ScoreCalculator.consensusScore(listOf(24, 23, 24)))
+        assertEquals(19 to 3, ScoreCalculator.consensusScore(listOf(19, 19, 19)))
+    }
 }

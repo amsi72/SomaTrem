@@ -59,6 +59,34 @@ object ScoreCalculator {
 
     private val defaultPlayerRegex = Regex("^(jogador|player|jugador)\\s+(\\d+)$", RegexOption.IGNORE_CASE)
 
+    fun isDefaultPlayerName(rawName: String): Boolean {
+        return defaultPlayerRegex.matches(rawName.trim())
+    }
+
+    fun capitalizeFirst(rawName: String): String {
+        if (rawName.isEmpty()) return rawName
+        val first = rawName[0]
+        return if (first.isLowerCase()) {
+            first.titlecaseChar() + rawName.substring(1)
+        } else {
+            rawName
+        }
+    }
+
+    /**
+     * Retorna o placar confirmado por repetição (moda com pelo menos 2 ocorrências) e sua contagem,
+     * ou null caso ainda não haja número repetido entre as capturas.
+     */
+    fun consensusScore(readings: List<Int>): Pair<Int, Int>? {
+        if (readings.size < 2) return null
+        val counts = readings.groupingBy { it }.eachCount()
+        val best = counts.entries
+            .filter { it.value >= 2 }
+            .maxWithOrNull(compareBy<Map.Entry<Int, Int>> { it.value }.thenBy { readings.lastIndexOf(it.key) })
+            ?: return null
+        return best.key to best.value
+    }
+
     fun localizedPlayerName(rawName: String, language: AppLanguage): String {
         val match = defaultPlayerRegex.matchEntire(rawName.trim()) ?: return rawName
         val number = match.groupValues[2]
@@ -93,4 +121,18 @@ data class GameHistoryItem(
     val winnerColorArgb: Long,
     val winnerScore: Int,
     val hasAnyScore: Boolean
+)
+
+data class SavedPlayerItem(
+    val name: String,
+    val lastColorArgb: Long
+)
+
+data class ChampionItem(
+    val id: Long,
+    val gameId: Long,
+    val playerName: String,
+    val trainColorArgb: Long,
+    val score: Int,
+    val wonAt: Long
 )

@@ -11,9 +11,11 @@ import com.somatrem.app.data.local.PlayerEntity
 import com.somatrem.app.data.local.ScoreEntity
 import com.somatrem.app.data.model.AppLanguage
 import com.somatrem.app.data.model.AppThemeMode
+import com.somatrem.app.data.model.ChampionItem
 import com.somatrem.app.data.model.GameConstants
 import com.somatrem.app.data.model.GameHistoryItem
 import com.somatrem.app.data.model.PlayerUiModel
+import com.somatrem.app.data.model.SavedPlayerItem
 import com.somatrem.app.data.model.ScoreCalculator
 import com.somatrem.app.data.repository.GameRepository
 import com.somatrem.app.data.repository.ThemePreferences
@@ -23,6 +25,7 @@ import com.somatrem.app.scanner.ScanEngineMode
 import com.somatrem.app.scanner.TfLiteDominoScanner
 import com.somatrem.app.updater.ReleaseInfo
 import com.somatrem.app.updater.UpdateChecker
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -34,6 +37,8 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
 
 data class MainUiState(
     val isLoading: Boolean = true,
@@ -78,6 +83,9 @@ class MainViewModel(
 
     private val _lastCapturedBitmap = MutableStateFlow<Bitmap?>(null)
     val lastCapturedBitmap: StateFlow<Bitmap?> = _lastCapturedBitmap.asStateFlow()
+
+    private val _captureReadings = MutableStateFlow<List<Int>>(emptyList())
+    val captureReadings: StateFlow<List<Int>> = _captureReadings.asStateFlow()
 
     private val _availableRelease = MutableStateFlow<ReleaseInfo?>(null)
     val availableRelease: StateFlow<ReleaseInfo?> = _availableRelease.asStateFlow()
@@ -179,6 +187,20 @@ class MainViewModel(
             initialValue = emptyList()
         )
 
+    val savedPlayers: StateFlow<List<SavedPlayerItem>> = repository.savedPlayers
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = emptyList()
+        )
+
+    val champions: StateFlow<List<ChampionItem>> = repository.champions
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = emptyList()
+        )
+
     init {
         viewModelScope.launch {
             repository.ensureCurrentGame()
@@ -245,6 +267,60 @@ class MainViewModel(
                     runScanner(existing, ScanEngineMode.TFLITE_LOCAL)
                 }
             }
+        }
+    }
+
+    fun exportBackupToUri(context: Context, uri: Uri, onResult: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                try {
+                    val state = uiState.value
+                    val settingsJson = JSONObject().apply {
+                        put("themeMode", state.themeMode.storageKey)
+                        put("language", state.language.code)
+                        put("autoUpdateEnabled", state.autoUpdateEnabled)
+                        put("scanEngineMode", state.scanEngineMode.storageKey)
+                    }
+                    val payload = repository.exportBackupJson(settingsJson)
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(payload.toByteArray(Charsets.UTF_8))
+                        out.flush()
+                    } ?: return@withContext false
+                    true
+                } catch (_: Exception) {
+                    false
+                }
+            }
+            onResult(ok)
+        }
+    }
+
+    fun importBackupFromUri(context: Context, uri: Uri, onResult: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                try {
+                    val raw = context.contentResolver.openInputStream(uri)?.use { input ->
+                        input.readBytes().toString(Charsets.UTF_8)
+                    } ?: return@withContext false
+                    val settings = repository.importBackupJson(raw)
+                    if (settings.has("themeMode")) {
+                        themePreferences.setThemeMode(AppThemeMode.fromStorageKey(settings.optString("themeMode")))
+                    }
+                    if (settings.has("language")) {
+                        themePreferences.setLanguage(AppLanguage.fromCode(settings.optString("language")))
+                    }
+                    if (settings.has("autoUpdateEnabled")) {
+                        themePreferences.setAutoUpdateEnabled(settings.optBoolean("autoUpdateEnabled", true))
+                    }
+                    if (settings.has("scanEngineMode")) {
+                        themePreferences.setScanEngineMode(ScanEngineMode.fromStorageKey(settings.optString("scanEngineMode")))
+                    }
+                    true
+                } catch (_: Exception) {
+                    false
+                }
+            }
+            onResult(ok)
         }
     }
 
@@ -356,6 +432,7 @@ class MainViewModel(
     fun openCameraScanner(player: PlayerUiModel, roundValue: Int) {
         _lastScanResult.value = null
         _lastCapturedBitmap.value = null
+        _captureReadings.value = emptyList()
         _cameraTarget.value = CameraTarget(
             playerId = player.id,
             playerName = player.name,
@@ -369,9 +446,17 @@ class MainViewModel(
         _isScanning.value = false
         _lastScanResult.value = null
         _lastCapturedBitmap.value = null
+        _captureReadings.value = emptyList()
     }
 
     fun retryCameraCapture() {
+        _lastScanResult.value = null
+        _lastCapturedBitmap.value = null
+        _isScanning.value = false
+    }
+
+    fun recordCaptureAndTakeNext(readingScore: Int) {
+        _captureReadings.value = _captureReadings.value + readingScore.coerceIn(0, GameConstants.MAX_SCORE)
         _lastScanResult.value = null
         _lastCapturedBitmap.value = null
         _isScanning.value = false

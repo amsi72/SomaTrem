@@ -178,7 +178,7 @@ object PipCountingEngine {
                 val chromaD = sqrt(rgDiff * rgDiff + ybDiff * ybDiff)
                 val dist = 0.72f * cdist + 0.45f * max(0f, dl) + 0.28f * chromaD
 
-                if ((dist >= 56f && dl >= 26f) || (dist >= 78f && dl >= 10f)) {
+                if ((dist >= 44f && dl >= 25f) || (dist >= 74f && dl >= 4f)) {
                     candidateMask[idx] = true
                 }
             }

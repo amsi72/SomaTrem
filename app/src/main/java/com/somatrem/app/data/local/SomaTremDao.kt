@@ -48,6 +48,9 @@ interface SomaTremDao {
     @Update
     suspend fun updatePlayer(player: PlayerEntity)
 
+    @Update
+    suspend fun updatePlayers(players: List<PlayerEntity>)
+
     @Query("DELETE FROM players WHERE id = :playerId")
     suspend fun deletePlayer(playerId: Long)
 
@@ -56,6 +59,12 @@ interface SomaTremDao {
 
     @Query("SELECT * FROM players WHERE game_id = :gameId ORDER BY position ASC, id ASC")
     suspend fun getPlayersForGame(gameId: Long): List<PlayerEntity>
+
+    @Query("SELECT * FROM players")
+    suspend fun getAllPlayers(): List<PlayerEntity>
+
+    @Query("SELECT * FROM games ORDER BY updated_at DESC")
+    suspend fun getAllGamesList(): List<GameEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertScore(score: ScoreEntity)
@@ -68,4 +77,31 @@ interface SomaTremDao {
 
     @Query("SELECT * FROM scores WHERE game_id = :gameId")
     suspend fun getScoresForGame(gameId: Long): List<ScoreEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSavedPlayer(savedPlayer: SavedPlayerEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSavedPlayers(savedPlayers: List<SavedPlayerEntity>)
+
+    @Query("SELECT * FROM saved_players ORDER BY name COLLATE NOCASE ASC")
+    fun observeSavedPlayers(): Flow<List<SavedPlayerEntity>>
+
+    @Query("SELECT * FROM saved_players ORDER BY name COLLATE NOCASE ASC")
+    suspend fun getAllSavedPlayers(): List<SavedPlayerEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertChampion(champion: ChampionEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertChampions(champions: List<ChampionEntity>)
+
+    @Query("DELETE FROM champions WHERE game_id = :gameId")
+    suspend fun deleteChampionByGameId(gameId: Long)
+
+    @Query("SELECT * FROM champions ORDER BY won_at DESC, id DESC")
+    fun observeChampions(): Flow<List<ChampionEntity>>
+
+    @Query("SELECT * FROM champions ORDER BY won_at DESC, id DESC")
+    suspend fun getAllChampions(): List<ChampionEntity>
 }

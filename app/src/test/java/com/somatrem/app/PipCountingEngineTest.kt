@@ -264,4 +264,15 @@ class PipCountingEngineTest {
 
         assertEquals(15, PipCountingEngine.countPips(pixels, width, height).pips.size)
     }
+
+    @Test
+    fun silverDoubleTwelveFromRealPhoto_countsTwentyFour() {
+        val (px, w, h) = renderSyntheticTileScene(
+            leftPips = 12,
+            rightPips = 12,
+            pipColorRgb = 0xFF969FB0.toInt(),
+            tileRgb = 0xFFD5D5D7.toInt()
+        )
+        assertEquals(24, PipCountingEngine.countPips(px, w, h).pips.size)
+    }
 }

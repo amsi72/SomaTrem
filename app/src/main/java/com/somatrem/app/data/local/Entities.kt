@@ -76,3 +76,31 @@ data class ScoreEntity(
     val roundValue: Int,
     val score: Int
 )
+
+@Entity(tableName = "saved_players")
+data class SavedPlayerEntity(
+    @PrimaryKey
+    val name: String,
+    @ColumnInfo(name = "last_color_argb")
+    val lastColorArgb: Long,
+    @ColumnInfo(name = "updated_at")
+    val updatedAt: Long
+)
+
+@Entity(
+    tableName = "champions",
+    indices = [Index(value = ["game_id"], unique = true)]
+)
+data class ChampionEntity(
+    @PrimaryKey(autoGenerate = true)
+    val id: Long = 0,
+    @ColumnInfo(name = "game_id")
+    val gameId: Long,
+    @ColumnInfo(name = "player_name")
+    val playerName: String,
+    @ColumnInfo(name = "train_color_argb")
+    val trainColorArgb: Long,
+    val score: Int,
+    @ColumnInfo(name = "won_at")
+    val wonAt: Long
+)

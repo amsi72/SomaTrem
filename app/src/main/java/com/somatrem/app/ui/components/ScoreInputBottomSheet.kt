@@ -1,6 +1,10 @@
 package com.somatrem.app.ui.components
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -15,12 +19,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Backspace
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.ViewModule
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -31,22 +39,32 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.somatrem.app.data.model.GameConstants
+import com.somatrem.app.data.model.LocalAppStrings
 import com.somatrem.app.data.model.PlayerUiModel
 import com.somatrem.app.data.model.ScoreCalculator
+
+private data class QuickScoreChip(val label: String, val points: Int)
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -57,11 +75,20 @@ fun ScoreInputBottomSheet(
     onOpenCamera: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val s = LocalAppStrings.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val initialScore = player.scores[roundValue]?.toString().orEmpty()
     var inputText by rememberSaveable(player.id, roundValue) { mutableStateOf(initialScore) }
+    var showTileSelector by rememberSaveable { mutableStateOf(false) }
 
-    val quickAdds = listOf(1, 5, 10, 12, 20, 25)
+    val quickAdds = remember {
+        buildList {
+            for (n in 1..12) {
+                add(QuickScoreChip("+$n", n))
+                add(QuickScoreChip("+$n/$n", n * 2))
+            }
+        }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -95,7 +122,7 @@ fun ScoreInputBottomSheet(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Rodada: Duplo $roundValue",
+                            text = "${s.roundPrefix} $roundValue",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -124,7 +151,29 @@ fun ScoreInputBottomSheet(
                 )
                 Spacer(modifier = Modifier.width(10.dp))
                 Text(
-                    text = "Fotografar Pedras",
+                    text = s.takePhoto,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            // Botão de seleção visual por blocos coloridos das pedras
+            OutlinedButton(
+                onClick = { showTileSelector = true },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(46.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.ViewModule,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    text = s.selectTilesBtn,
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold
                 )
@@ -138,8 +187,8 @@ fun ScoreInputBottomSheet(
                     val filtered = raw.filter { it.isDigit() }.take(3)
                     inputText = filtered
                 },
-                label = { Text("Pontos que sobraram na mão") },
-                placeholder = { Text("Ex.: 0, 14, 37...") },
+                label = { Text(s.scorePointsLabel) },
+                placeholder = { Text(s.scoreHint) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
@@ -147,9 +196,9 @@ fun ScoreInputBottomSheet(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Atalhos rápidos
+            // Atalhos rápidos (+1, +1/1, +2, +2/2 ... +12, +12/12)
             Text(
-                text = "Atalhos rápidos",
+                text = s.quickShortcuts,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -161,7 +210,7 @@ fun ScoreInputBottomSheet(
             ) {
                 AssistChip(
                     onClick = { inputText = "0" },
-                    label = { Text("0 (Bateu!)", fontWeight = FontWeight.Bold) },
+                    label = { Text(s.brokeZero, fontWeight = FontWeight.Bold) },
                     leadingIcon = {
                         Icon(
                             imageVector = Icons.Rounded.EmojiEvents,
@@ -170,13 +219,13 @@ fun ScoreInputBottomSheet(
                         )
                     }
                 )
-                quickAdds.forEach { add ->
+                quickAdds.forEach { chip ->
                     AssistChip(
                         onClick = {
                             val current = ScoreCalculator.parseScoreSafely(inputText) ?: 0
-                            inputText = (current + add).coerceAtMost(GameConstants.MAX_SCORE).toString()
+                            inputText = (current + chip.points).coerceAtMost(GameConstants.MAX_SCORE).toString()
                         },
-                        label = { Text("+$add") }
+                        label = { Text(chip.label) }
                     )
                 }
             }
@@ -191,7 +240,7 @@ fun ScoreInputBottomSheet(
                     onClick = onDismiss,
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text("Cancelar")
+                    Text(s.cancel)
                 }
                 Button(
                     onClick = {
@@ -199,7 +248,7 @@ fun ScoreInputBottomSheet(
                     },
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text("Confirmar", fontWeight = FontWeight.Bold)
+                    Text(s.confirm, fontWeight = FontWeight.Bold)
                 }
             }
 
@@ -215,11 +264,186 @@ fun ScoreInputBottomSheet(
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Limpar célula")
+                    Text(s.clearCell)
                 }
             }
 
             Spacer(modifier = Modifier.height(16.dp))
         }
     }
+
+    if (showTileSelector) {
+        TileColorSelectorDialog(
+            initialTotal = ScoreCalculator.parseScoreSafely(inputText) ?: 0,
+            onApplyTotal = { sum ->
+                inputText = sum.coerceIn(GameConstants.MIN_SCORE, GameConstants.MAX_SCORE).toString()
+                showTileSelector = false
+            },
+            onDismiss = { showTileSelector = false }
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TileColorSelectorDialog(
+    initialTotal: Int,
+    onApplyTotal: (Int) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val s = LocalAppStrings.current
+    val selectedBlocks = remember {
+        mutableStateListOf<Int>().apply {
+            if (initialTotal > 0) add(initialTotal)
+        }
+    }
+    val runningTotal = selectedBlocks.sum().coerceAtMost(GameConstants.MAX_SCORE)
+    val countsByPip = selectedBlocks.groupingBy { it }.eachCount()
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Column {
+                Text(s.selectTilesTitle, fontWeight = FontWeight.Bold)
+                Text(
+                    text = s.selectTilesSubtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = "${s.selectedSumLabel}: $runningTotal ${s.ptsSuffix}",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                        if (selectedBlocks.isNotEmpty()) {
+                            Text(
+                                text = selectedBlocks.joinToString(" + "),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+                }
+
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    (12 downTo 0).forEach { value ->
+                        val bgColor = dominoBlockDisplayColor(value)
+                        val isLight = isLightDominoBlock(value)
+                        val fgColor = if (isLight) Color(0xFF121726) else Color.White
+                        val count = countsByPip[value] ?: 0
+
+                        Box(
+                            modifier = Modifier
+                                .size(width = 66.dp, height = 54.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(bgColor)
+                                .border(
+                                    width = if (count > 0) 2.5.dp else 1.dp,
+                                    color = if (count > 0) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        Color.Black.copy(alpha = 0.25f)
+                                    },
+                                    shape = RoundedCornerShape(10.dp)
+                                )
+                                .clickable {
+                                    if (runningTotal + value <= GameConstants.MAX_SCORE) {
+                                        selectedBlocks.add(value)
+                                    }
+                                }
+                                .padding(4.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = value.toString(),
+                                color = fgColor,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                            if (count > 0) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(Color.Black.copy(alpha = 0.68f))
+                                        .padding(horizontal = 4.dp, vertical = 1.dp)
+                                ) {
+                                    Text(
+                                        text = "×$count",
+                                        color = Color.White,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            if (selectedBlocks.isNotEmpty()) {
+                                selectedBlocks.removeAt(selectedBlocks.lastIndex)
+                            }
+                        },
+                        enabled = selectedBlocks.isNotEmpty(),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.Undo,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(s.undoLastBtn)
+                    }
+                    OutlinedButton(
+                        onClick = { selectedBlocks.clear() },
+                        enabled = selectedBlocks.isNotEmpty(),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(s.clearSelectionBtn)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onApplyTotal(runningTotal) }) {
+                Text(s.applyTotalBtn, fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(s.cancel)
+            }
+        }
+    )
 }

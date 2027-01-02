@@ -3,8 +3,10 @@ package com.somatrem.app
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -18,6 +20,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Info
@@ -26,6 +29,7 @@ import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -57,12 +61,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.somatrem.app.data.model.AppThemeMode
 import com.somatrem.app.data.model.LocalAppStrings
 import com.somatrem.app.data.model.stringsFor
+import com.somatrem.app.ui.components.BackupRestoreDialog
+import com.somatrem.app.ui.components.ConfirmReplaceScoreDialog
 import com.somatrem.app.ui.components.HistoryBottomSheet
 import com.somatrem.app.ui.components.LanguagePickerDialog
 import com.somatrem.app.ui.components.NewGameDialog
 import com.somatrem.app.ui.components.PlayerEditBottomSheet
 import com.somatrem.app.ui.components.PodiumBottomSheet
 import com.somatrem.app.ui.components.QuickManualBottomSheet
+import com.somatrem.app.ui.components.RankingBottomSheet
 import com.somatrem.app.ui.components.ScoreInputBottomSheet
 import com.somatrem.app.ui.components.ScorecardTable
 import com.somatrem.app.ui.components.ThemePickerDialog
@@ -107,10 +114,13 @@ private fun SomaTremRoot(viewModel: MainViewModel) {
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val history by viewModel.history.collectAsStateWithLifecycle()
+    val savedPlayers by viewModel.savedPlayers.collectAsStateWithLifecycle()
+    val champions by viewModel.champions.collectAsStateWithLifecycle()
     val cameraTarget by viewModel.cameraTarget.collectAsStateWithLifecycle()
     val isScanning by viewModel.isScanning.collectAsStateWithLifecycle()
     val lastScanResult by viewModel.lastScanResult.collectAsStateWithLifecycle()
     val lastCapturedBitmap by viewModel.lastCapturedBitmap.collectAsStateWithLifecycle()
+    val captureReadings by viewModel.captureReadings.collectAsStateWithLifecycle()
     val podiumDismissedForGameId by viewModel.podiumDismissedForGameId.collectAsStateWithLifecycle()
     val availableRelease by viewModel.availableRelease.collectAsStateWithLifecycle()
     val isCheckingUpdate by viewModel.isCheckingUpdate.collectAsStateWithLifecycle()
@@ -120,15 +130,47 @@ private fun SomaTremRoot(viewModel: MainViewModel) {
     var editingPlayerId by rememberSaveable { mutableStateOf<Long?>(null) }
     var editingScorePlayerId by rememberSaveable { mutableStateOf<Long?>(null) }
     var editingScoreRound by rememberSaveable { mutableStateOf<Int?>(null) }
+    var pendingReplacePlayerId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var pendingReplaceRound by rememberSaveable { mutableStateOf<Int?>(null) }
 
     var showManual by rememberSaveable { mutableStateOf(false) }
     var showNewGameDialog by rememberSaveable { mutableStateOf(false) }
     var showHistorySheet by rememberSaveable { mutableStateOf(false) }
+    var showRankingSheet by rememberSaveable { mutableStateOf(false) }
+    var showBackupDialog by rememberSaveable { mutableStateOf(false) }
     var showThemeDialog by rememberSaveable { mutableStateOf(false) }
     var showLanguageDialog by rememberSaveable { mutableStateOf(false) }
     var showAboutScreen by rememberSaveable { mutableStateOf(false) }
     var showSupportScreen by rememberSaveable { mutableStateOf(false) }
     var showOverflowMenu by rememberSaveable { mutableStateOf(false) }
+
+    val exportBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            viewModel.exportBackupToUri(context, uri) { ok ->
+                Toast.makeText(
+                    context,
+                    if (ok) s.backupExportSuccess else s.backupErrorToast,
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+    }
+
+    val importBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.importBackupFromUri(context, uri) { ok ->
+                Toast.makeText(
+                    context,
+                    if (ok) s.backupImportSuccess else s.backupErrorToast,
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+    }
 
     val activeCameraTarget = cameraTarget
     if (activeCameraTarget != null) {
@@ -139,6 +181,7 @@ private fun SomaTremRoot(viewModel: MainViewModel) {
             isScanning = isScanning,
             scanResult = lastScanResult,
             capturedBitmap = lastCapturedBitmap,
+            previousReadings = captureReadings,
             onSelectMode = viewModel::setScanEngineMode,
             onImportTfLiteModel = { uri ->
                 viewModel.importTfLiteModel(uri) { ok ->
@@ -151,6 +194,7 @@ private fun SomaTremRoot(viewModel: MainViewModel) {
             },
             onPhotoCaptured = viewModel::processCapturedPhoto,
             onRetry = viewModel::retryCameraCapture,
+            onTakeNextCapture = viewModel::recordCaptureAndTakeNext,
             onConfirmScore = viewModel::confirmScannedScore,
             onClose = viewModel::closeCameraScanner
         )
@@ -275,6 +319,22 @@ private fun SomaTremRoot(viewModel: MainViewModel) {
                                 }
                             )
                             DropdownMenuItem(
+                                text = { Text(s.ranking) },
+                                leadingIcon = { Icon(Icons.Rounded.EmojiEvents, contentDescription = null) },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    showRankingSheet = true
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(s.backupRestore) },
+                                leadingIcon = { Icon(Icons.Rounded.SaveAlt, contentDescription = null) },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    showBackupDialog = true
+                                }
+                            )
+                            DropdownMenuItem(
                                 text = { Text(s.theme) },
                                 leadingIcon = { Icon(Icons.Rounded.Palette, contentDescription = null) },
                                 onClick = {
@@ -330,8 +390,13 @@ private fun SomaTremRoot(viewModel: MainViewModel) {
                     canAddPlayer = uiState.canAddPlayer,
                     onPlayerHeaderClick = { player -> editingPlayerId = player.id },
                     onScoreCellClick = { player, round ->
-                        editingScorePlayerId = player.id
-                        editingScoreRound = round
+                        if (player.scores.containsKey(round)) {
+                            pendingReplacePlayerId = player.id
+                            pendingReplaceRound = round
+                        } else {
+                            editingScorePlayerId = player.id
+                            editingScoreRound = round
+                        }
                     },
                     onRoundLabelClick = viewModel::setActiveRound,
                     onAddPlayerClick = viewModel::addPlayer
@@ -340,11 +405,37 @@ private fun SomaTremRoot(viewModel: MainViewModel) {
         }
     }
 
+    val pendingPlayer = uiState.players.firstOrNull { it.id == pendingReplacePlayerId }
+    val pendingRound = pendingReplaceRound
+    val existingScoreVal = if (pendingPlayer != null && pendingRound != null) {
+        pendingPlayer.scores[pendingRound]
+    } else {
+        null
+    }
+    if (pendingPlayer != null && pendingRound != null && existingScoreVal != null) {
+        ConfirmReplaceScoreDialog(
+            playerName = pendingPlayer.name,
+            roundValue = pendingRound,
+            existingScore = existingScoreVal,
+            onConfirm = {
+                editingScorePlayerId = pendingPlayer.id
+                editingScoreRound = pendingRound
+                pendingReplacePlayerId = null
+                pendingReplaceRound = null
+            },
+            onDismiss = {
+                pendingReplacePlayerId = null
+                pendingReplaceRound = null
+            }
+        )
+    }
+
     val editingPlayer = uiState.players.firstOrNull { it.id == editingPlayerId }
     if (editingPlayer != null) {
         PlayerEditBottomSheet(
             player = editingPlayer,
             canRemovePlayer = uiState.canRemovePlayer,
+            savedPlayers = savedPlayers,
             onSave = { name, colorArgb ->
                 viewModel.updatePlayer(editingPlayer.id, name, colorArgb)
                 editingPlayerId = null
@@ -405,6 +496,27 @@ private fun SomaTremRoot(viewModel: MainViewModel) {
             },
             onDeleteGame = viewModel::deleteGameFromHistory,
             onDismiss = { showHistorySheet = false }
+        )
+    }
+
+    if (showRankingSheet) {
+        RankingBottomSheet(
+            champions = champions,
+            onDismiss = { showRankingSheet = false }
+        )
+    }
+
+    if (showBackupDialog) {
+        BackupRestoreDialog(
+            onExportClick = {
+                showBackupDialog = false
+                exportBackupLauncher.launch("somatrem_backup.json")
+            },
+            onImportClick = {
+                showBackupDialog = false
+                importBackupLauncher.launch(arrayOf("application/json", "*/*"))
+            },
+            onDismiss = { showBackupDialog = false }
         )
     }
 
